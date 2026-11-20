@@ -16,6 +16,7 @@ test('Select and linked clubs expose one working Season stats entry under More, 
    assert.equal(statsCalls(h).length,0);
    await h.click('#seSeasonStats');
    assert.ok(h.document.querySelector('[aria-label="Season stats"]'));
+   assert.equal(h.document.querySelector('[data-stats-competition]'),null,'One club association needs no repeated filter');
    assert.equal(statsCalls(h).length,1);assert.equal(statsCalls(h)[0].args.p_data.on_demand,true);
    await h.click('[data-stats-mode="bowling"]');assert.equal(statsCalls(h).length,1);
    await h.click('[data-stats-close]');assert.ok(h.document.querySelector('#seMore').open);

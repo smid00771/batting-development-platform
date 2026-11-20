@@ -10,7 +10,7 @@ import {FIELDING_RATINGS,fieldingLabel} from './player-fielding.js?v=0.8.62.288'
 import {createSelectionEvidenceSnapshot} from './selection-evidence-snapshot.js?v=0.8.62.366';
 import {findReturningPlayers} from './selection-returning-availability.js?v=0.8.62.362';
 const returningPlayers=findReturningPlayers;
-import {createScorecardTeams} from './playcricket-team.js?v=0.8.62.345';
+import {createScorecardTeams} from './playcricket-team.js?v=0.8.62.370';
 // Club Batting 0.8.62.246 — Selection Group permissions
 import { createClient,isAuthRetryableFetchError } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm';
 let createSelectionRoom;
@@ -25,7 +25,7 @@ const app=document.getElementById('app');
 const appActionFeedback=createActionFeedback({document});
 const readCoaching=createCoachingReader({rpc:(name,args)=>supabase.rpc(name,args),scope:()=>[session?.user?.id,club?.id]});
 const legacyAppSession=isLegacyOrigin(location.href)&&new URLSearchParams(location.search).get('legacy')==='1';
-const APP_UI_VERSION='0.8.62.368';
+const APP_UI_VERSION='0.8.62.370';
 
 // BEGIN SHARED HEADING STYLES V89
 const appHeadingStyle=document.createElement('style');
@@ -19554,11 +19554,11 @@ function seBindIdentityReview(){
   if(close)return;
   s.identityReviewOpen=true;details.open=true;region.hidden=false;button.setAttribute('aria-expanded','true');button.textContent='Close';
   const scope=s.key,host=region.querySelector('[data-se-identity-check]');
-  mountScorecardTeam(host,{clubId:club.id,snapshotId:row.snapshot_id,teamId:row.team_id,fixtureId:row.fixture_id,identityOnly:true,sourceIds:[row.source_id],here:()=>currentTab==='teams'&&selectionState===s&&s.key===scope,changed:async()=>{
+  mountScorecardTeam(host,{clubId:club.id,snapshotId:row.snapshot_id,teamId:row.team_id,fixtureId:row.fixture_id,identityOnly:true,sourceIds:[row.source_id],here:()=>currentTab==='teams'&&selectionState===s&&s.key===scope,changed:async result=>{
    seFixtureScoresChanged();if(!await seReload())throw Error('The updated player list could not be loaded.');
    if(currentTab!=='teams'||selectionState!==s||s.key!==scope)return;
    seRefreshIdentityReviewNotice();
-   const next=document.querySelector('[data-se-review-player]');if(next)next.focus({preventScroll:true});else seNotice('All imported players matched ✓');
+   const next=document.querySelector('[data-se-review-player]');if(next)next.focus({preventScroll:true});if(result?.added)seNotice(`${result.name} added to the Playing List ✓`);else if(!next)seNotice('All imported players matched ✓');
   }});
  });
  root.querySelectorAll('[data-se-identity-fixture]').forEach(button=>button.onclick=()=>{
@@ -20867,7 +20867,7 @@ async function renderSeasonStats(){
   teams:d?.fixtures.map(f=>({...f.details,id:f.id,slots:f.slots,published:f.published}))||null,roster:d?.roster||[],boardDate:selectionState?.key===scope?selectionState.date:null});
 }
 const clubStandingsPanel=createDeferredController({load:()=>import('./club-standings.js?v=0.8.62.345'),create:({createClubStandings})=>createClubStandings({supabase,here:s=>currentTab==='season_stats'&&seasonStatsRoute.section==='ladders'&&s.scope===selectionsScopeKey()&&canUseClubStandings(),close:closeSeasonStats,confirm:message=>confirm(message),alert:message=>alert(message)}),scope:requestedFeatureScope,name:'club standings',passive:{canLeave:()=>true,hasChanges:()=>false,invalidate:()=>{}}});
-const seasonStatsPanel=createDeferredController({load:()=>import('./season-stats-panel.js?v=0.8.62.368'),create:({createSeasonStatsPanel})=>createSeasonStatsPanel({supabase,alert:message=>alert(message),confirm:message=>confirm(message),
+const seasonStatsPanel=createDeferredController({load:()=>import('./season-stats-panel.js?v=0.8.62.369'),create:({createSeasonStatsPanel})=>createSeasonStatsPanel({supabase,alert:message=>alert(message),confirm:message=>confirm(message),
  here:s=>currentTab==='season_stats'&&seasonStatsRoute.section!=='ladders'&&s.scope===selectionsScopeKey()&&canUseSeasonStats(),
  close:closeSeasonStats,navigate:()=>recordAppNavigation(clubNavigationRoute()),
  canOpenPlayer:()=>selectionsEnabled()&&selectionState?.key===selectionsScopeKey()&&seCanSetup(selectionState.data),
@@ -20895,12 +20895,12 @@ function seEditSelectionGroups(groupId=null){
  const host=document.getElementById('seContent');host.innerHTML='<section class="se-card se-drawer"><h2>Selection Groups</h2><div id="seGroupsSetup"></div></section>';
  void selectionGroupSetup.mount(document.getElementById('seGroupsSetup'),{selectionGroupId:s.groupAddTeam||null});s.groupAddTeam=null;
 }
-const playCricketConnection=createDeferredController({load:()=>import('./playcricket-connection.js?v=0.8.62.310'),create:({createPlayCricketConnection})=>createPlayCricketConnection({supabase,clubId:()=>club?.id,
+const playCricketConnection=createDeferredController({load:()=>import('./playcricket-connection.js?v=0.8.62.369'),create:({createPlayCricketConnection})=>createPlayCricketConnection({supabase,clubId:()=>club?.id,
  here:()=>currentTab==='teams'&&selectionState?.navigationDrawer?.kind==='playhq_connection',
  copy:text=>navigator.clipboard.writeText(text),back:()=>seChangeView('settings'),
  season:()=>{if(confirmLeaveSelections())seImportFixtures();},alert,confirm}),scope:requestedFeatureScope,name:'Connect PlayCricket',passive:{canLeave:()=>true,hasChanges:()=>false,isOpen:()=>false,invalidate:()=>{}}});
 function sePlayCricketConnection(){const s=ensureSelections();if(!s.data?.admin)return;recordSelectionDrawer('playhq_connection');void playCricketConnection.mount(document.getElementById('seContent'));}
-const playhqImport=createDeferredController({load:()=>import('./playhq-import.js?v=0.8.62.355'),create:({createPlayHQImport})=>createPlayHQImport({supabase,connect:()=>{if(confirmLeaveSelections())sePlayCricketConnection();},clubId:()=>club?.id,here:()=>currentTab==='teams'&&selectionState?.navigationDrawer?.kind==='playhq_import',manual:()=>seFixtureEditor(),
+const playhqImport=createDeferredController({load:()=>import('./playhq-import.js?v=0.8.62.369'),create:({createPlayHQImport})=>createPlayHQImport({supabase,connect:()=>{if(confirmLeaveSelections())sePlayCricketConnection();},clubId:()=>club?.id,here:()=>currentTab==='teams'&&selectionState?.navigationDrawer?.kind==='playhq_import',manual:()=>seFixtureEditor(),
  manualGrades:()=>openSharedTeams(true),captains:()=>openSharedTeams(),back:()=>{ensureSelections().navigationDrawer=null;drawSelections();},openFixture:id=>{const f=ensureSelections().data.fixtures.find(x=>x.id===id);if(f)seFixtureEditor(f);},refresh:()=>seReload(),alert:message=>alert(message),confirm:message=>confirm(message)}),scope:requestedFeatureScope,name:'season fixtures',passive:{canLeave:()=>true,hasChanges:()=>false,isOpen:()=>false,invalidate:()=>{}}});
 function seImportFixtures(selectionGroupId=null){const s=ensureSelections();if(!seCanSetup())return;recordSelectionDrawer('playhq_import');playhqImport.mount(document.getElementById('seContent'),{groups:s.data.groups||[],existing:s.data.fixtures||[],selectionGroupId});}
 async function openFixtureMatchReview(fixture){

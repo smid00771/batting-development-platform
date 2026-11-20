@@ -30,8 +30,8 @@ test('keys never appear in HTML, and a failed check stays unverified with a retr
  f.setReject(false);f.click('[data-pc-check]');await settle();assert.match(f.host.textContent,/Connected/);assert.ok(f.host.querySelector('[data-pc-season]'));assert.equal(f.host.innerHTML.includes('synthetic-test-key'),false);
 });
 test('uncertain credential saves block leaving and retry the same request safely',async()=>{
- const f=fixture();await enterKey(f);f.setUncertain(true);f.submit('[data-pc-credentials]');await settle();assert.equal(f.ui.canLeave(),false);assert.equal(f.ui.hasChanges(),true);assert.ok(f.host.querySelector('[data-pc-retry]'));f.click('[data-pc-retry]');await settle();
- const attempts=f.calls.filter(x=>x.p_action==='configure');assert.equal(attempts.length,2);assert.deepEqual(attempts[0].p_data,attempts[1].p_data);assert.equal(f.ui.hasChanges(),false);assert.equal(f.ui.canLeave(),true);
+ const f=fixture();await enterKey(f);f.input('[name=association_name]','Example Association');f.setUncertain(true);f.submit('[data-pc-credentials]');await settle();assert.equal(f.ui.canLeave(),false);assert.equal(f.ui.hasChanges(),true);assert.ok(f.host.querySelector('[data-pc-retry]'));f.click('[data-pc-retry]');await settle();
+ const attempts=f.calls.filter(x=>x.p_action==='configure');assert.equal(attempts.length,2);assert.equal(attempts[0].p_data.association_name,'Example Association');assert.deepEqual(attempts[0].p_data,attempts[1].p_data);assert.equal(f.ui.hasChanges(),false);assert.equal(f.ui.canLeave(),true);
 });
 test('late connection responses cannot render another club’s contact data',async()=>{
  const f=fixture();let resolve;f.supabase.rpc=()=>new Promise(r=>resolve=r);const mounted=f.ui.mount(f.host);f.setClub('club-b');f.host.innerHTML='Other club';resolve({data:f.context});await mounted;assert.equal(f.host.textContent,'Other club');assert.equal(f.ui.hasChanges(),false);

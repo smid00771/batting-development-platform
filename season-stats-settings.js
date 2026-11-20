@@ -4,13 +4,13 @@ const labels={auto:'Automatic',competition:'Competition',limited_overs:'Limited 
 export const statsSetupChanged=(data,state)=>!!state.viewDraft && JSON.stringify(state.viewDraft)!==JSON.stringify(statsViewSettings(data));
 export function renderStatsSetup(data,state,disabled='',pending=false){
  if(!data?.can_set_stats_views)return '';
- const settings=state.viewDraft||statsViewSettings(data),locked=disabled||pending?'disabled':'',names=[...new Set([...statsCompetitions(data),...Object.keys(settings.competitions||{})])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+ const settings=state.viewDraft||statsViewSettings(data),locked=disabled||pending?'disabled':'',competitions=statsCompetitions(data).filter(Boolean),names=[...new Set([...(competitions.length>1?competitions:[]),...Object.keys(settings.competitions||{})])].sort((a,b)=>a.localeCompare(b));
  const row=(name=null)=>{
   const own=name===null||Object.hasOwn(settings.competitions,name),policy=name===null?settings.default:own?settings.competitions[name]:settings.default;
   const id=JSON.stringify(name),group=own?(policy.combine?'combined':'separate'):'inherit';
   return `<fieldset class="ss-setup-row"><legend>${esc(name??'Club default')}</legend><label>Formats<select data-stats-setup-group="${esc(id)}" ${locked}>${name===null?'':`<option value="inherit" ${group==='inherit'?'selected':''}>Use club default</option>`}<option value="combined" ${group==='combined'?'selected':''}>Combine Limited overs + Long form</option><option value="separate" ${group==='separate'?'selected':''}>Keep formats separate</option></select></label><label>Default view<select data-stats-setup-view="${esc(id)}" ${locked} ${own?'':'disabled'}>${Object.entries(labels).filter(([value])=>value!=='competition'||policy.combine).map(([value,label])=>`<option value="${value}" ${value===policy.default_view?'selected':''}>${esc(label)}</option>`).join('')}</select></label></fieldset>`;
  };
- return `<form data-stats-view-setup><p class="ss-caption">Choose the club default, then any competition exceptions. T20 stays separate. Settings apply to all staff.</p>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
+ return `<form data-stats-view-setup><p class="ss-caption">Choose how your club’s season stats are grouped. T20 stays separate. Settings apply to all staff.</p>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
 }
 export function bindStatsSetup(host,data,state,redraw,save,pending=false){
  const change=(el,kind)=>{

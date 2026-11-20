@@ -31,6 +31,19 @@ test('resolved PlayHQ grades have one plain dropdown option and preserve an old 
  assert.equal(alex.querySelector('[data-stat="average"] strong').textContent,'10.00');
  assert.equal(alex.querySelector('[data-stat="runs"] strong').textContent,'40');
 });
+test('a shared association clears a stale unknown filter and needs only one club setup row',async()=>{
+ const {selectionEvidenceFixture}=await import('./fixtures/selection_evidence_fixture.mjs'),f=selectionEvidenceFixture();
+ f.context.can_set_season=true;f.context.can_set_stats_views=true;f.context.association={id:'association',name:'NDCA'};
+ f.context.stats_views={revision:0,settings:{default:{combine:true,default_view:'auto'},competitions:{}}};
+ const h=await harness(f.context,{teams:f.teams,roster:f.roster,state:{competition:'',format:'limited_overs',grade:JSON.stringify(['','1st Grade'])}});
+ assert.equal(h.s.state.competition,undefined);assert.equal(h.s.state.format,'competition');
+ assert.equal(h.host.querySelector('[data-stats-competition]'),null);assert.doesNotMatch(h.host.textContent,/Competition unknown/);
+ assert.equal(h.host.querySelectorAll('[data-stats-setup-group]').length,1);
+ assert.ok(h.host.querySelectorAll('[data-stats-player]').length>0);assert.equal(h.calls.length,1);
+ f.context.stats_views.settings.competitions.NDCA={combine:false,default_view:'long_form'};
+ const custom=await harness(f.context,{teams:f.teams,roster:f.roster,state:{}});
+ assert.equal(custom.host.querySelectorAll('[data-stats-setup-group]').length,2,'Retain an explicitly saved override');
+});
 test('comparison names open the exact player and respect draft and access guards',async()=>{
  const opened=[],h=await harness(data(),{}, {canOpenPlayer:()=>true,openPlayer:(s,id)=>opened.push(id)});
  h.click('[data-stats-compare]');h.click('[data-stats-open-player="r2"]');assert.deepEqual(opened,['r2']);

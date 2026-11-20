@@ -3803,7 +3803,7 @@ html :is(#app,dialog,[role="dialog"]) :is(h1,h2,[aria-level="1"],[aria-level="2"
 </header>
 <section id="demoContext" class="demo-context" hidden aria-label="Your demo role">
  <p><strong id="demoRole"></strong><span id="demoHint"></span></p>
- <details id="demoAbout"><summary>Access &amp; demo limits</summary><div id="demoPermissions"></div><p>Fictional Harbour Example Cricket Club. Changes stay in this tab and reset when you reload. Provider connections, AI, calls, invitations and posting are simulated; no real keys or accounts are needed. App 0.8.62.368.</p></details>
+ <details id="demoAbout"><summary>Access &amp; demo limits</summary><div id="demoPermissions"></div><p>Fictional Harbour Example Cricket Club. Changes stay in this tab and reset when you reload. Provider connections, AI, calls, invitations and posting are simulated; no real keys or accounts are needed. App 0.8.62.370.</p></details>
 </section>
 <p id="demoStatus" class="demo-status" role="status" hidden></p>
 <main id="demoWelcome"></main>
@@ -7736,17 +7736,19 @@ function createScorecardTeams(h){
  function payload(s){return {fixture_id:s.fixtureId,team_id:s.teamId,mapping:(s.context.card.teams.find(t=>t.id===s.teamId)?.players||[]).map(p=>({source_id:p.player_id,roster_id:s.matches[p.player_id],days:s.days[p.player_id]||[]}))};}
  function needsChoice(s,p){const id=s.matches?.[p.player_id];return !id||!s.identityOnly&&!s.days?.[p.player_id]?.length||id!=='new'&&Object.values(s.matches).filter(value=>value===id).length>1;}
  function reviewPlayers(s){return visiblePlayers(s.context?.card.teams.find(t=>t.id===s.teamId)).filter(p=>!s.identityOnly||s.sourceIds.includes(p.player_id));}
- async function confirmIdentity(s,sourceId,rosterId){
+ async function confirmIdentity(s,sourceId,rosterId,addNew=false){
   if(s.busy||s.pending)return;
-  const r=s.context.roster.find(r=>r.id===rosterId);if(!r&&!s.identityPending)return;
-  s.identityPending||={p_club_id:s.clubId,p_request_id:crypto.randomUUID(),p_values:{snapshot_id:s.snapshotId,team_id:s.teamId,source_player_id:sourceId,roster_id:rosterId,fixture_id:s.fixtureId||null,expected_name:r.name,prefer_registration:true}};
-  s.busy=true;s.error=false;s.message='Linking player…';draw(s);
+  const r=s.context?.roster.find(r=>r.id===rosterId),source=reviewPlayers(s).find(p=>p.player_id===sourceId);
+  if(!s.identityPending&&!(addNew?source&&s.context.can_add_player:r))return;
+  s.identityPending||={p_club_id:s.clubId,p_request_id:crypto.randomUUID(),p_values:{snapshot_id:s.snapshotId,team_id:s.teamId,source_player_id:sourceId,...(addNew?{create_new:true}:{roster_id:rosterId,prefer_registration:true}),fixture_id:s.fixtureId||null,expected_name:addNew?source.name:r.name}};
+  const adding=!!s.identityPending.p_values.create_new;
+  s.busy=true;s.error=false;s.message=adding?'Adding player…':'Linking player…';draw(s);
   try{
    const {data,error}=await h.supabase.rpc('confirm_scorecard_player',s.identityPending);if(error)throw error;if(!data?.confirmed)throw Error('The player link was not confirmed.');
    s.identityPending=null;s.context=null;s.plan=null;s.saved=!!s.identityOnly;
    for(const entry of entries.values())if(entry!==s&&entry.clubId===s.clubId&&!entry.busy&&!entry.pending&&!entry.identityPending){entry.context=null;entry.plan=null;entry.stale=true;}
-   if(live(s))try{await s.changed?.(data);}catch{s.error=true;s.message='Player linked. Refresh this page to load the updated team.';}
-  }catch(error){s.error=true;s.message=error.message||'Player link not confirmed. Retry the same confirmation.';if(error.code&&error.code!=='PGRST000'&&!String(error.code).startsWith('08'))s.identityPending=null;}
+   if(live(s))try{await s.changed?.(data);}catch{s.error=true;s.message=adding?'Player added. Refresh this page to load the updated Playing List.':'Player linked. Refresh this page to load the updated team.';}
+  }catch(error){s.error=true;s.message=error.message||'Player confirmation not received. Retry the same confirmation.';if(error.code&&error.code!=='PGRST000'&&!String(error.code).startsWith('08'))s.identityPending=null;}
   finally{s.busy=false;draw(s);}
   if(live(s)&&!s.identityOnly&&!s.error&&!s.identityPending)await load(s);
  }
@@ -7795,18 +7797,19 @@ function createScorecardTeams(h){
    ${!s.teamId?`<label>Our PlayCricket team<select data-pc-team ${locked?'disabled':''}>${option('','Choose our team',true)}${ctx.card.teams.map(t=>option(t.id,t.name,false)).join('')}</select></label>`:''}
    ${ctx.fixtures.length&&!fixture?`<label>Club fixture<select data-pc-fixture ${locked?'disabled':''}>${option('','Choose the matching fixture',true)}${ctx.fixtures.map(f=>option(f.id,f.grade+' v '+f.opposition+' · '+f.days.map(d=>d.date).join(' / '),false)).join('')}</select></label>`:''}
    ${ctx.card.status!=='completed'?'<p>The team can be updated when the scorecard is complete.</p>':team&&!team.lineup_available?'<p>PlayCricket has withheld some player details. The visible players can still be linked to their season stats.</p>':''}
-   ${canCheck&&fixture&&unresolved.length&&!s.saved?unresolved.map(p=>{const candidates=s.rejected?.[p.player_id]?[]:s.candidates?.[p.player_id]||[],candidate=candidates.length===1?candidates[0]:null;return `<div class="pc-team-player">${candidate?`<p>Is <strong>${esc(p.name)}</strong> the same player as <strong>${esc(candidate.name)}</strong>?</p><button type="button" class="btn" data-pc-same="${esc(p.player_id)}" data-roster="${esc(candidate.id)}" ${locked?'disabled':''}>Yes, link player</button><button type="button" class="btn ghost" data-pc-different="${esc(p.player_id)}" ${locked?'disabled':''}>No</button>`:`<label>${esc(p.name)}<select data-pc-player="${esc(p.player_id)}" ${locked?'disabled':''}>${option('','Choose club player',!s.matches[p.player_id])}${ctx.roster.filter(r=>r.active!==false&&!r.imported_stub).map(r=>option(r.id,r.name,s.matches[p.player_id]===r.id)).join('')}${s.identityOnly?'':option('new','Add new player',s.matches[p.player_id]==='new')}</select></label>`}${!s.identityOnly&&fixture.brackets&&!candidate?`<label>Played on<select data-pc-days="${esc(p.player_id)}" ${locked?'disabled':''}>${option('','Choose playing days',!s.days[p.player_id]?.length)}${fixture.days.map(d=>option(d.date,d.date.split('-').reverse().join('/'),s.days[p.player_id]?.length===1&&s.days[p.player_id][0]===d.date)).join('')}${fixture.days.length>1?option(fixture.days.map(d=>d.date).join(','),'Both days',s.days[p.player_id]?.length===fixture.days.length):''}</select></label>`:''}</div>`;}).join(''):''}
+   ${canCheck&&fixture&&unresolved.length&&!s.saved?unresolved.map(p=>{const candidates=s.rejected?.[p.player_id]?[]:s.candidates?.[p.player_id]||[],candidate=candidates.length===1?candidates[0]:null;return `<div class="pc-team-player">${candidate?`<p>Is <strong>${esc(p.name)}</strong> the same player as <strong>${esc(candidate.name)}</strong>?</p><button type="button" class="btn" data-pc-same="${esc(p.player_id)}" data-roster="${esc(candidate.id)}" ${locked?'disabled':''}>Yes, link player</button><button type="button" class="btn ghost" data-pc-different="${esc(p.player_id)}" ${locked?'disabled':''}>No</button>`:`${s.identityOnly?`<p>${candidates.length?'Check the possible matches below.':`No matching player found. Add <strong>${esc(p.name)}</strong> to your Playing List?`}</p>${ctx.can_add_player?`<button type="button" class="btn" data-pc-add="${esc(p.player_id)}" ${locked?'disabled':''}>${candidates.length?'Add as a new player':'Yes, add player'}</button>`:'<p>Ask a selector or Club Admin to add a new player.</p>'}`:''}<label>${s.identityOnly?'Or choose an existing player':esc(p.name)}<select data-pc-player="${esc(p.player_id)}" ${locked?'disabled':''}>${option('','Choose club player',!s.matches[p.player_id])}${ctx.roster.filter(r=>r.active!==false&&!r.imported_stub).map(r=>option(r.id,r.name,s.matches[p.player_id]===r.id)).join('')}${s.identityOnly?'':option('new','Add new player',s.matches[p.player_id]==='new')}</select></label>`}${!s.identityOnly&&fixture.brackets&&!candidate?`<label>Played on<select data-pc-days="${esc(p.player_id)}" ${locked?'disabled':''}>${option('','Choose playing days',!s.days[p.player_id]?.length)}${fixture.days.map(d=>option(d.date,d.date.split('-').reverse().join('/'),s.days[p.player_id]?.length===1&&s.days[p.player_id][0]===d.date)).join('')}${fixture.days.length>1?option(fixture.days.map(d=>d.date).join(','),'Both days',s.days[p.player_id]?.length===fixture.days.length):''}</select></label>`:''}</div>`;}).join(''):''}
    ${changes.map(t=>`<p>${esc(t)}</p>`).join('')}
    ${others.map(f=>`<p><strong>${esc(f.grade)}:</strong> ${esc([...new Set(f.departures.map(p=>p.name))].join(', '))} will be removed, leaving a highlighted gap.</p>`).join('')}
    ${warning&&!changes.length&&!others.length?'<p>The saved lineup or playing days will be corrected.</p>':''}
    ${warning&&!s.pending?`<button type="button" class="btn" data-pc-apply ${locked?'disabled':''}>${s.busy?'Updating…':'Update team'}</button><button type="button" class="btn ghost" data-pc-later ${locked?'disabled':''}>Not now</button>`:''}`:''}
    <p role="${s.error?'alert':'status'}" aria-live="polite">${esc(s.message||'')}</p>
    ${s.pending?`<button type="button" class="btn" data-pc-apply ${s.busy?'disabled':''}>${s.busy?'Updating…':'Retry team update'}</button>`:''}
-   ${s.identityPending?`<button type="button" class="btn" data-pc-retry-identity ${s.busy?'disabled':''}>${s.busy?'Linking…':'Retry player link'}</button>`:''}
+   ${s.identityPending?`<button type="button" class="btn" data-pc-retry-identity ${s.busy?'disabled':''}>${s.identityPending.p_values.create_new?(s.busy?'Adding…':'Retry adding player'):(s.busy?'Linking…':'Retry player link')}</button>`:''}
    ${(s.error||s.stale||ctx&&!ctx.fixtures.length)&&!s.busy&&!s.pending&&!s.identityPending?'<button type="button" class="btn secondary" data-pc-reload>Retry team check</button>':''}
    </section>`;
   s.host.querySelector('[data-pc-apply]')?.addEventListener('click',()=>void apply(s));
   s.host.querySelectorAll('[data-pc-same]').forEach(b=>b.onclick=()=>void confirmIdentity(s,b.dataset.pcSame,b.dataset.roster));
+  s.host.querySelectorAll('[data-pc-add]').forEach(b=>b.onclick=()=>void confirmIdentity(s,b.dataset.pcAdd,null,true));
   s.host.querySelectorAll('[data-pc-different]').forEach(b=>b.onclick=()=>{s.rejected[b.dataset.pcDifferent]=true;draw(s);});
   s.host.querySelector('[data-pc-retry-identity]')?.addEventListener('click',()=>void confirmIdentity(s));
   s.host.querySelector('[data-pc-later]')?.addEventListener('click',()=>{if(s.busy||s.pending)return;s.deferred=true;draw(s);reveal(s);});
@@ -12779,13 +12782,13 @@ const labels={auto:'Automatic',competition:'Competition',limited_overs:'Limited 
 const statsSetupChanged=(data,state)=>!!state.viewDraft && JSON.stringify(state.viewDraft)!==JSON.stringify(statsViewSettings(data));
 function renderStatsSetup(data,state,disabled='',pending=false){
  if(!data?.can_set_stats_views)return '';
- const settings=state.viewDraft||statsViewSettings(data),locked=disabled||pending?'disabled':'',names=[...new Set([...statsCompetitions(data),...Object.keys(settings.competitions||{})])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+ const settings=state.viewDraft||statsViewSettings(data),locked=disabled||pending?'disabled':'',competitions=statsCompetitions(data).filter(Boolean),names=[...new Set([...(competitions.length>1?competitions:[]),...Object.keys(settings.competitions||{})])].sort((a,b)=>a.localeCompare(b));
  const row=(name=null)=>{
   const own=name===null||Object.hasOwn(settings.competitions,name),policy=name===null?settings.default:own?settings.competitions[name]:settings.default;
   const id=JSON.stringify(name),group=own?(policy.combine?'combined':'separate'):'inherit';
   return `<fieldset class="ss-setup-row"><legend>${esc(name??'Club default')}</legend><label>Formats<select data-stats-setup-group="${esc(id)}" ${locked}>${name===null?'':`<option value="inherit" ${group==='inherit'?'selected':''}>Use club default</option>`}<option value="combined" ${group==='combined'?'selected':''}>Combine Limited overs + Long form</option><option value="separate" ${group==='separate'?'selected':''}>Keep formats separate</option></select></label><label>Default view<select data-stats-setup-view="${esc(id)}" ${locked} ${own?'':'disabled'}>${Object.entries(labels).filter(([value])=>value!=='competition'||policy.combine).map(([value,label])=>`<option value="${value}" ${value===policy.default_view?'selected':''}>${esc(label)}</option>`).join('')}</select></label></fieldset>`;
  };
- return `<form data-stats-view-setup><p class="ss-caption">Choose the club default, then any competition exceptions. T20 stays separate. Settings apply to all staff.</p>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
+ return `<form data-stats-view-setup><p class="ss-caption">Choose how your club’s season stats are grouped. T20 stays separate. Settings apply to all staff.</p>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
 }
 function bindStatsSetup(host,data,state,redraw,save,pending=false){
  const change=(el,kind)=>{
@@ -12931,6 +12934,11 @@ function createSeasonStatsPanel(h) {
     if (!here(s)) return;
     clearEvidenceLinks(s.host);
     const state = s.state, data = s.context;
+    const competitionNames=data?statsCompetitions(data):[];
+    if (data && state.competition != null && !competitionNames.includes(state.competition)) {
+      state.competition=undefined;state.grade='';state.firstTeam='';state.secondTeam='';
+      state.format=defaultStatsView(data,s.preferredFormat);
+    }
     if (data && !statsViews(data,state.competition).includes(state.format)) state.format=defaultStatsView(data,s.preferredFormat,state.competition);
     const open = new Set([...s.host.querySelectorAll('[data-stats-player][open]')].map(el => el.dataset.statsPlayer));
     const disabled = s.busy ? 'disabled' : '';
@@ -12982,7 +12990,6 @@ function createSeasonStatsPanel(h) {
     const knownFormats = statsViews(data || {},state.competition).filter(f=>f!=='unknown');
     const formats = [...knownFormats,...(allTotals?.formats || []).filter(f => !knownFormats.includes(f))];
     const viewLabel = f => f === 'competition' ? 'Competition' : ['limited_overs','long_form'].includes(f) ? STATS_FORMATS[f] + ' only' : STATS_FORMATS[f] || f;
-    const competitionNames=data?statsCompetitions(data):[];
     const competitionPicker=competitionNames.length>1?`<label>Competition<select data-stats-competition ${disabled}><option value="">All competitions</option>${competitionNames.map(name=>`<option value="${escape(JSON.stringify(name))}" ${state.competition===name?'selected':''}>${escape(name || 'Competition unknown')}</option>`).join('')}</select></label>`:'';
     const formatPicker = `<label class="ss-format">Stats view<select data-stats-filter="format" ${disabled}>${formats.map(f => `<option value="${escape(f)}" ${state.format === f ? 'selected' : ''}>${escape(viewLabel(f))}</option>`).join('')}</select></label>`;
     const totals = data ? buildSeasonStats(data, state.compare ? {...state, groups:[primary, secondary].filter(Boolean).map(team => JSON.stringify([String(team.competition || '').trim(), String(team.grade || '').trim()]))} : state) : null;
@@ -13266,7 +13273,7 @@ function createPlayCricketConnection(h){
    ${c.requested_at?`<p class="se-form-note">Sent ${esc(date(c.requested_at))}. PlayCricket’s approval happens outside this app.</p><details><summary>View request</summary><textarea rows="9" readonly>${esc(accessRequestText(c.club_name,c.request))}</textarea><button class="btn ghost" data-pc-copy-sent ${disabled}>Copy request</button><button class="btn ghost" data-pc-clear ${disabled}>Undo sent status</button></details>`:''}
    ${s.mode==='request'?`<form data-pc-request-form class="se-form-grid">${input('association','Association / competition organiser','text',160)}${input('club_url','Public club page (optional)','url',500)}${input('contact_name','Club contact name')}${input('contact_role','Role at the club')}${input('contact_email','Club contact email','email',254)}<div class="se-actions"><button class="btn" ${disabled}>Prepare request</button><button class="btn ghost" type="button" data-pc-cancel ${disabled}>Cancel</button></div></form>`:''}
    ${s.mode==='prepared'?`<h3>Send your club’s request</h3><textarea rows="10" readonly data-pc-request-text>${esc(request)}</textarea><div class="se-actions"><button class="btn" data-pc-copy ${disabled}>Copy request</button><a class="btn secondary" href="${PLAYCRICKET_SUPPORT}" target="_blank" rel="noopener noreferrer">Open PlayCricket support</a><button class="btn ghost" data-pc-edit ${disabled}>Edit details</button></div><p class="se-form-note">Paste the request into PlayCricket’s support form. <a href="${PLAYHQ_ACCESS_GUIDE}" target="_blank" rel="noopener noreferrer">PlayHQ’s access guidance</a> asks clubs to contact their association, which may need to lodge it for you.</p><form data-pc-sent><label class="se-check"><input type="checkbox" name="authorised" required ${disabled}>I am authorised by the club and have sent this request to PlayCricket or our association.</label><button class="btn" ${disabled}>I’ve sent the request</button></form>`:''}
-   ${s.mode==='key'?`<form data-pc-credentials class="se-form-grid"><h3>Enter the details supplied to your club</h3><label>Club organisation ID<input name="organisation_id" required value="${esc(s.credentials.organisation_id)}" ${disabled}></label><label>Association organisation ID<input name="association_id" required value="${esc(s.credentials.association_id)}" ${disabled}></label><p class="se-form-note">Use the full IDs supplied with your key, rather than the short code in a website link. Ask PlayCricket to supply either missing ID.</p><label>Club API key / Client ID<input name="api_key" type="password" autocomplete="off" required ${disabled}></label><label class="se-check"><input name="authorised" type="checkbox" required ${disabled}>These credentials were issued for ${esc(c.club_name)}, and I am authorised to connect them.</label>${c.configured?'<p class="se-form-note">Replacing credentials pauses automatic checks until the connection and season are confirmed.</p>':''}<div class="se-actions"><button class="btn" ${disabled}>Save &amp; check connection</button><button class="btn ghost" type="button" data-pc-cancel ${disabled}>Cancel</button></div></form>`:''}
+   ${s.mode==='key'?`<form data-pc-credentials class="se-form-grid"><h3>Enter the details supplied to your club</h3><label>Club organisation ID<input name="organisation_id" required value="${esc(s.credentials.organisation_id)}" ${disabled}></label><label>Association name<input name="association_name" maxlength="160" value="${esc(s.credentials.association_name)}" ${disabled}></label><label>Association organisation ID<input name="association_id" required value="${esc(s.credentials.association_id)}" ${disabled}></label><p class="se-form-note">Use the full IDs supplied with your key, rather than the short code in a website link. Ask PlayCricket to supply either missing ID.</p><label>Club API key / Client ID<input name="api_key" type="password" autocomplete="off" required ${disabled}></label><label class="se-check"><input name="authorised" type="checkbox" required ${disabled}>These credentials were issued for ${esc(c.club_name)}, and I am authorised to connect them.</label>${c.configured?'<p class="se-form-note">Replacing credentials pauses automatic checks until the connection and season are confirmed.</p>':''}<div class="se-actions"><button class="btn" ${disabled}>Save &amp; check connection</button><button class="btn ghost" type="button" data-pc-cancel ${disabled}>Cancel</button></div></form>`:''}
    ${s.busy?'<p role="status">Working…</p>':s.message?`<p role="status">${esc(s.message)}</p>`:''}${s.error?`<p role="alert">${esc(s.error)}</p>`:''}${s.pending?'<p role="alert">The credentials save is not confirmed. Retry the same save before leaving.</p><button class="btn" data-pc-retry '+(s.busy?'disabled':'')+'>Retry save</button>':s.error?'<button class="btn ghost" data-pc-reload>Reload connection status</button>':''}</section>`;
   // Keys are held only in the active form / unresolved request, never in rendered HTML or storage.
   const keyInput=s.host.querySelector('[name=api_key]');if(keyInput&&!s.pending)keyInput.value=s.key||'';
@@ -13274,7 +13281,7 @@ function createPlayCricketConnection(h){
   on('[data-pc-back]','click',()=>{if(canLeave())h.back();});on('[data-pc-season]','click',()=>{if(canLeave())h.season();});
   on('[data-pc-request]','click',()=>{if(!canLeave())return;s.mode=c.revision?'prepared':'request';draw(s);});
   on('[data-pc-edit]','click',()=>{s.mode='request';draw(s);});
-  on('[data-pc-key]','click',()=>{if(!canLeave())return;s.mode='key';s.credentials={organisation_id:c.organisation_id||'',association_id:c.association_id||''};s.key='';draw(s);});
+  on('[data-pc-key]','click',()=>{if(!canLeave())return;s.mode='key';s.credentials={organisation_id:c.organisation_id||'',association_id:c.association_id||'',association_name:c.association_name||c.request?.association||''};s.key='';draw(s);});
   on('[data-pc-cancel]','click',()=>{if(canLeave()){s.mode='';s.key='';s.draft=structuredClone(c.request);draw(s);}});
   on('[data-pc-request-form]','input',e=>{if(!e.target.dataset.pcField)return;s.draft[e.target.dataset.pcField]=e.target.value;s.dirty=true;});
   on('[data-pc-request-form]','submit',e=>{e.preventDefault();void run(s,async()=>{const data=await call(s,'save_request',{revision:c.revision,request:s.draft});if(!live(s))return;adopt(s,data);s.mode='prepared';});});
@@ -13283,7 +13290,7 @@ function createPlayCricketConnection(h){
   on('[data-pc-sent]','submit',e=>{e.preventDefault();if(!e.target.elements.authorised.checked)return;void run(s,async()=>{const data=await call(s,'mark_requested',{revision:c.revision,authorised:true});if(!live(s))return;adopt(s,data);s.mode='';});});
   on('[data-pc-clear]','click',()=>{if(!h.confirm('Clear the sent status? This does not withdraw your request with PlayCricket.'))return;void run(s,async()=>{const data=await call(s,'clear_requested',{revision:c.revision});if(!live(s))return;adopt(s,data);s.mode='prepared';});});
   on('[data-pc-credentials]','input',e=>{s.dirty=true;if(e.target.name==='api_key')s.key=e.target.value;else if(e.target.name!=='authorised')s.credentials[e.target.name]=e.target.value;});
-  on('[data-pc-credentials]','submit',e=>{e.preventDefault();const form=e.target;if(!form.elements.authorised.checked)return;const org=s.credentials.organisation_id.trim(),association=s.credentials.association_id.trim();if(!UUID.test(org)||!UUID.test(association)){s.error='Use the full organisation IDs supplied by PlayCricket.';draw(s);return;}s.pending={organisation_id:org,association_id:association,api_key:form.elements.api_key.value.trim(),authorised:true,request_id:crypto.randomUUID(),connection_version:c.connection_version};form.elements.api_key.value='';s.key='';void saveCredentials(s);});
+  on('[data-pc-credentials]','submit',e=>{e.preventDefault();const form=e.target;if(!form.elements.authorised.checked)return;const org=s.credentials.organisation_id.trim(),association=s.credentials.association_id.trim();if(!UUID.test(org)||!UUID.test(association)){s.error='Use the full organisation IDs supplied by PlayCricket.';draw(s);return;}s.pending={organisation_id:org,association_id:association,association_name:(s.credentials.association_name||'').trim(),api_key:form.elements.api_key.value.trim(),authorised:true,request_id:crypto.randomUUID(),connection_version:c.connection_version};form.elements.api_key.value='';s.key='';void saveCredentials(s);});
   on('[data-pc-check]','click',()=>{if(canLeave())void run(s,()=>check(s));});on('[data-pc-retry]','click',()=>void saveCredentials(s));
   on('[data-pc-reload]','click',()=>{if(canLeave())void mount(s.host);});
  }
@@ -13429,7 +13436,7 @@ function createPlayHQImport(h){
    ${(s.status?.fixture_reports||[]).length?`<details><summary>Fixtures awaiting details</summary>${s.status.fixture_reports.map(r=>`<p>${esc(r.grade)}: ${esc(r.error||(r.deferred||[]).map(d=>[d.opposition,d.reason].filter(Boolean).join(' — ')).join(' · '))}</p>`).join('')}</details>`:''}
    ${s.status?.configured?`<details ${saved?'':'open'}><summary>${saved?'Change season':'Choose season'}</summary><button class="btn ghost" data-phq-seasons ${disabled}>${s.seasons?'Reload seasons':'Load seasons'}</button>${s.seasons?`<label>Season<select data-phq-season ${disabled}><option value="">Choose season</option>${s.seasons.map(x=>`<option value="${esc(x.id)}" ${s.season===x.id?'selected':''}>${esc(x.name)}${x.competition?.name?' · '+esc(x.competition.name):''}</option>`).join('')}</select></label>`:''}</details>`:''}
    <details class="sg-fallback"><summary>Manual setup</summary><button class="btn ghost" data-phq-manual ${disabled}>Enter fixtures manually</button>${h.manualGrades?`<button class="btn ghost" data-phq-manual-grades ${disabled}>Set up a grade manually</button>`:''}</details>
-   ${s.status?.admin?`<details ${!s.status.configured?'open':''}><summary>PlayCricket connection</summary>${h.connect?`<button class="btn ghost" data-phq-connect ${disabled}>${s.status.configured?'Manage PlayCricket connection':'Connect PlayCricket'}</button>`:`<form data-phq-config class="se-form-grid"><label>Club organisation ID<input name="organisation_id" required value="${esc(s.status.organisation_id)}" ${disabled}></label><label>Association organisation ID<input name="association_id" required value="${esc(s.status.association_id)}" ${disabled}></label><label>Club API key<input name="api_key" type="password" autocomplete="off" required ${disabled}></label><button class="btn" ${disabled}>Save connection</button></form>`}${s.status.polling_enabled?`<button class="btn ghost" data-phq-pause ${disabled}>Pause automatic checks</button>`:s.status.verified&&saved?`<button class="btn ghost" data-phq-resume ${disabled}>Resume automatic checks</button>`:''}</details>`:s.status&&!s.status.configured?'<p>Ask your Club Admin to connect the club’s PlayHQ API key. Manual fixture entry is available.</p>':''}
+   ${s.status?.admin?`<details ${!s.status.configured?'open':''}><summary>PlayCricket connection</summary>${h.connect?`<button class="btn ghost" data-phq-connect ${disabled}>${s.status.configured?'Manage PlayCricket connection':'Connect PlayCricket'}</button>`:`<form data-phq-config class="se-form-grid"><label>Club organisation ID<input name="organisation_id" required value="${esc(s.status.organisation_id)}" ${disabled}></label><label>Association name<input name="association_name" maxlength="160" value="${esc(s.status.association_name)}" ${disabled}></label><label>Association organisation ID<input name="association_id" required value="${esc(s.status.association_id)}" ${disabled}></label><label>Club API key<input name="api_key" type="password" autocomplete="off" required ${disabled}></label><button class="btn" ${disabled}>Save connection</button></form>`}${s.status.polling_enabled?`<button class="btn ghost" data-phq-pause ${disabled}>Pause automatic checks</button>`:s.status.verified&&saved?`<button class="btn ghost" data-phq-resume ${disabled}>Resume automatic checks</button>`:''}</details>`:s.status&&!s.status.configured?'<p>Ask your Club Admin to connect the club’s PlayHQ API key. Manual fixture entry is available.</p>':''}
    ${s.busy||s.message?`<p role="status">${s.busy?esc(s.progress||'Loading…'):esc(s.message)}</p>`:''}${s.error?`<p role="alert">${esc(s.error)}</p>`:''}</section>`;
   const on=(q,event,fn)=>s.host.querySelector(q)?.addEventListener(event,fn);
   s.host.querySelectorAll('[data-phq-review]').forEach(el=>el.onclick=()=>void run(s,async()=>{s.review=await review(s,'preview',{fixture_id:el.dataset.phqReview});}));
@@ -14071,6 +14078,14 @@ function createScorecardTeamDemo(getState,getCard,getPlayers=()=>[]){
    if(!source)throw Error('Player is unavailable on this scorecard.');
    const people=getPlayers();let player=people.find(p=>p.id===data.player_id),r=state.roster.find(r=>r.id===data.roster_id||(player&&(r.review_player_id===player.id||r.user_id&&r.user_id===player.user_id)));
    const previous=state.scorecard_links.find(l=>l.source_id===source.player_id),stub=state.roster.find(r=>r.id===previous?.roster_id||r.external_id===source.player_id);
+   if(data.create_new){
+    const key=value=>String(value||'').trim().toLowerCase().replace(/['’‘]/g,'').replace(/\s+/g,' '),fixture=fixtures.find(f=>f.id===data.fixture_id);
+    if(data.roster_id||data.player_id||data.expected_name!==source.name)throw Error('Check the imported player name before adding them');
+    if(!fixture||card.status!=='completed'||card.teams.find(t=>t.id===data.team_id)?.players.filter(p=>key(p.name)===key(source.name)).length!==1)throw Error('Add this player from their club fixture and completed scorecard');
+    if(stub&&(!stub.imported_stub||stub.user_id||stub.review_player_id||stub.account_email)||state.roster.some(p=>p.id!==stub?.id&&key(p.name)===key(source.name)))throw Error('This player is already on the Playing List. Choose the existing player');
+    r=stub||{id:crypto.randomUUID(),name:source.name,external_id:card.provider==='playhq_au'?null:source.player_id,grade:fixture.details.grade,active:true,batting:'unknown',bowling:'unknown',keeper:false};
+    if(!stub)state.roster.push(r);r.name=source.name;r.imported_stub=false;r.identity_unlinked=false;
+   }
    if(!r&&!player)throw Error('Choose an existing club player.');player||=people.find(p=>p.id===r?.review_player_id||p.user_id&&p.user_id===r?.user_id);
    if(data.expected_name!==(data.player_id?player?.display_name:r?.name))throw Error('The player name changed. Reload before confirming.');
    if(stub&&stub.id!==r?.id&&(stub.user_id||stub.review_player_id||stub.account_email?.trim()))throw Error('This identity has another player record. Ask Club Admin to review the links.');
@@ -14084,16 +14099,16 @@ function createScorecardTeamDemo(getState,getCard,getPlayers=()=>[]){
    if(player){player.display_name=displayName;state.scorecard_player_links=state.scorecard_player_links.filter(l=>l.source_id!==source.player_id).concat({source_id:source.player_id,player_id:player.id});}
    if(r){r.name=displayName;if(player){r.review_player_id=player.id;r.imported_stub=false;}state.scorecard_links=state.scorecard_links.filter(l=>l.source_id!==source.player_id).concat({source_id:source.player_id,roster_id:r.id});}
    let repaired=false;
-   if(f&&r&&!conflict&&[...f.slots,...(f.published?.slots||[])].some(s=>[s.d1,s.d2].includes(old||r.id))){
+   if(!data.create_new&&f&&r&&!conflict&&[...f.slots,...(f.published?.slots||[])].some(s=>[s.d1,s.d2].includes(old||r.id))){
     const replaceSlots=slots=>slots.map(s=>({...s,d1:old&&s.d1===old?r.id:s.d1,d2:old&&s.d2===old?r.id:s.d2})),roles=details=>{const d=copy(details);for(const day of ['d1','d2'])for(const role of ['captain_id','keeper_id'])if(old&&d.match_roles?.[day]?.[role]===old)d.match_roles[day][role]=r.id;return d;},sync=value=>value?{...value,players:(value.players||[]).map(p=>p.source_id===source.player_id?{...p,roster_id:r.id,name:displayName}:p)}:value;
     f.slots=replaceSlots(f.slots);f.details=roles(f.details);f.scorecard_sync=sync(f.scorecard_sync);f.revision++;repaired=true;
     if(f.published){state.scorecard_history||=[];state.scorecard_history.push({fixture_id:f.id,publication:f.publication,snapshot:copy(f.published)});f.published={...f.published,details:roles(f.published.details),slots:replaceSlots(f.published.slots),players:(f.published.players||[]).map(p=>p.id===(old||r.id)?{...p,id:r.id,name:displayName}:p),scorecard_sync:sync(f.published.scorecard_sync)};f.publication++;}
    }
    if(old&&!state.fixtures.some(x=>[...x.slots,...(x.published?.slots||[])].some(s=>[s.d1,s.d2].includes(old))))stub.active=false;
-   const result={confirmed:true,source_player_id:source.player_id,player_id:player?.id||null,roster_id:r?.id||null,name:displayName,fixture_repaired:repaired,needs_team_review:conflict};
+   const result={confirmed:true,added:!!data.create_new,source_player_id:source.player_id,player_id:player?.id||null,roster_id:r?.id||null,name:displayName,fixture_repaired:repaired,needs_team_review:conflict};
    state.scorecard_receipts[key]={data:copy(data),result:copy(result)};return result;
   }
-  if(action==='context')return {enabled:true,card:copy(card),our_team:card.teams[0].id,fixtures:fixtures.map(f=>({id:f.id,grade:f.details.grade,opposition:f.details.opposition,days:copy(f.details.days),brackets:f.details.brackets,slots:copy(f.slots),sync:f.scorecard_sync})),roster:copy(state.roster),links:copy(state.scorecard_links)};
+  if(action==='context')return {enabled:true,can_add_player:true,card:copy(card),our_team:card.teams[0].id,fixtures:fixtures.map(f=>({id:f.id,grade:f.details.grade,opposition:f.details.opposition,days:copy(f.details.days),brackets:f.details.brackets,slots:copy(f.slots),sync:f.scorecard_sync})),roster:copy(state.roster),links:copy(state.scorecard_links)};
   if(action==='apply'&&state.scorecard_receipts[data.request_id]){const receipt=state.scorecard_receipts[data.request_id];if(JSON.stringify(receipt.data)!==JSON.stringify(data))throw Error('Request already used.');return copy(receipt.result);}
   const target=fixtures.find(f=>f.id===data.fixture_id),team=card.teams.find(t=>t.id===data.team_id),rows=[],newPlayers=[];
   if(!target||card.status!=='completed'||!team?.lineup_available)throw Error('Choose a fixture and a completed, full scorecard.');
@@ -14207,7 +14222,7 @@ return {createSharedResultsDemo};
 const __demoModule80=(()=>{
 const {DEFAULT_STATS_VIEWS,validateStatsViewSettings}=__demoModule12;
 // Fictional local data only. Share the demo's saved scorecards with other features.
-function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub, getToday, getBattingAccess = () => false) {
+function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub, getToday, getBattingAccess = () => false, getAssociation = () => null) {
   const copy = value => structuredClone(value);
   function seed(state, cards) {
     if (state.stats_seeded) return;
@@ -14258,17 +14273,18 @@ function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub,
       state.stats_season = {start:d.start, end:d.end, revision:state.stats_season.revision+1};
     }
     seed(state, cards);
-    const season = state.stats_season, fixtures = state.fixtures.map(f => ({id:f.id,...(f.published?.details || f.details),
+    const association=getAssociation(),season = state.stats_season, fixtures = state.fixtures.map(f => ({id:f.id,...(f.published?.details || f.details),
+      competition:(f.published?.details || f.details).competition || association?.name || '',
       match_id:state.result_sources?.[f.id]?.match_id || f.scorecard_sync?.match_id || null, no_play:state.result_sources?.[f.id]?.no_play || false}));
     const wrapped = Object.entries(cards).map(([snapshot_id,scorecard], index) => {
       const fixture = fixtures.find(f => f.match_id === scorecard.match_id);
-      return {snapshot_id, scorecard, our_team:state.result_sources?.[fixture?.id]?.team_id || scorecard.teams[0]?.id, fixture_id:fixture?.id || null,
+      return {snapshot_id, scorecard:scorecard.competition || !association?.name ? scorecard : {...scorecard,competition:association.name}, our_team:state.result_sources?.[fixture?.id]?.team_id || scorecard.teams[0]?.id, fixture_id:fixture?.id || null,
         fetched_at:new Date(Date.UTC(2026,0,1,0,0,index)).toISOString()};
     });
     const identities = state.roster.map(p => ({source_id:'demo-' + p.id, roster_id:p.id, name:p.name}));
     for (const item of state.scorecard_links || []) identities.push({source_id:item.source_id,roster_id:item.roster_id,name:state.roster.find(p => p.id === item.roster_id)?.name});
     for (const item of getLinks()) if (!identities.some(x => x.source_id === item.source_player_id)) identities.push({source_id:item.source_player_id,player_id:item.player_id});
-    return copy({season:{...season,label:season.start.slice(0,4) === season.end.slice(0,4) ? season.start.slice(0,4) : season.start.slice(0,4) + '/' + season.end.slice(2,4)}, today, can_set_season:admin,can_set_stats_views:admin,stats_views:{settings:state.stats_views?.settings || DEFAULT_STATS_VIEWS,revision:state.stats_views?.revision || 0}, cards:wrapped, fixtures, identities});
+    return copy({association,season:{...season,label:season.start.slice(0,4) === season.end.slice(0,4) ? season.start.slice(0,4) : season.start.slice(0,4) + '/' + season.end.slice(2,4)}, today, can_set_season:admin,can_set_stats_views:admin,stats_views:{settings:state.stats_views?.settings || DEFAULT_STATS_VIEWS,revision:state.stats_views?.revision || 0}, cards:wrapped, fixtures, identities});
   };
 }
 return {createSeasonStatsDemo};
@@ -14448,7 +14464,7 @@ const app=document.getElementById('app');
 const appActionFeedback=createActionFeedback({document});
 const readCoaching=createCoachingReader({rpc:(name,args)=>supabase.rpc(name,args),scope:()=>[session?.user?.id,club?.id]});
 const legacyAppSession=isLegacyOrigin(location.href)&&new URLSearchParams(location.search).get('legacy')==='1';
-const APP_UI_VERSION='0.8.62.368';
+const APP_UI_VERSION='0.8.62.370';
 
 // BEGIN SHARED HEADING STYLES V89
 const appHeadingStyle=document.createElement('style');
@@ -33977,11 +33993,11 @@ function seBindIdentityReview(){
   if(close)return;
   s.identityReviewOpen=true;details.open=true;region.hidden=false;button.setAttribute('aria-expanded','true');button.textContent='Close';
   const scope=s.key,host=region.querySelector('[data-se-identity-check]');
-  mountScorecardTeam(host,{clubId:club.id,snapshotId:row.snapshot_id,teamId:row.team_id,fixtureId:row.fixture_id,identityOnly:true,sourceIds:[row.source_id],here:()=>currentTab==='teams'&&selectionState===s&&s.key===scope,changed:async()=>{
+  mountScorecardTeam(host,{clubId:club.id,snapshotId:row.snapshot_id,teamId:row.team_id,fixtureId:row.fixture_id,identityOnly:true,sourceIds:[row.source_id],here:()=>currentTab==='teams'&&selectionState===s&&s.key===scope,changed:async result=>{
    seFixtureScoresChanged();if(!await seReload())throw Error('The updated player list could not be loaded.');
    if(currentTab!=='teams'||selectionState!==s||s.key!==scope)return;
    seRefreshIdentityReviewNotice();
-   const next=document.querySelector('[data-se-review-player]');if(next)next.focus({preventScroll:true});else seNotice('All imported players matched ✓');
+   const next=document.querySelector('[data-se-review-player]');if(next)next.focus({preventScroll:true});if(result?.added)seNotice(`${result.name} added to the Playing List ✓`);else if(!next)seNotice('All imported players matched ✓');
   }});
  });
  root.querySelectorAll('[data-se-identity-fixture]').forEach(button=>button.onclick=()=>{
@@ -38222,7 +38238,7 @@ supabase.rpc=async function(name,args){
  }catch(error){return {data:null,error:{code:'P0001',message:error.message}};}
 };
 
-const demoSeasonStats=createSeasonStatsDemo(()=>demoSelections,()=>demoScorecards,()=>demoScorePlayerLinks,()=>({...membership,user_id:session?.user.id}),()=>club.id,()=>new Date().toLocaleDateString('en-CA',{timeZone:demoSelections?.access.timezone||'Australia/Sydney'}),()=>!selectionsStandalone());
+const demoSeasonStats=createSeasonStatsDemo(()=>demoSelections,()=>demoScorecards,()=>demoScorePlayerLinks,()=>({...membership,user_id:session?.user.id}),()=>club.id,()=>new Date().toLocaleDateString('en-CA',{timeZone:demoSelections?.access.timezone||'Australia/Sydney'}),()=>!selectionsStandalone(),()=>demoConnection?.configured?{id:demoConnection.association_id,name:demoConnection.association_name}:null);
 
 const demoBeforeSeasonStatsRpc=window.__fixtureDb.rpc;
 
@@ -38314,21 +38330,21 @@ function demoSeedCurrent({empty=false}={}){
  demoSelections.selectors=['user-selector','user-head','user-masters-head'];demoSelections.access.head_selector_id='user-head';
  const mastersNames=['Drew Kelly','Lee Adams','Pat Foster','Cameron Ward','Les Turner','Andy Cross','Chris Cole','Ben Dunn','Glen Hill','Mark Ross','Paul Woods'];
  const mastersPlayers=mastersNames.map((name,i)=>({id:'masters-player-'+i,name,grade:'Masters',external_id:'EXAMPLE-M-'+i,active:true,user_id:null,batting:i<6?'top':'lower',bowling:i>6?'pace':'none',bowling_load:'frontline',keeper:i===5,availability:{revision:1,usual_available:false,blocks:[],available_dates:[demoAddDay(first,1)],unavailable_dates:[]}}));demoSelections.roster.push(...mastersPlayers);
- demoSelections.fixtures.push({id:'masters-upcoming',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',round:'2',format:'limited_overs',overs:40,competition:'Example Masters',opposition:'Valley Masters',ground:'Masters Oval',days:[{date:demoAddDay(first,1),start:'10:00'}],meeting:'Meet at 9:15 am.',min_quicks:3,min_batters:5,staff:[],match_roles:{d1:{captain_id:mastersPlayers[0].id,captain_manual:true,keeper_id:mastersPlayers[5].id,keeper_manual:true}}},slots:mastersPlayers.map(p=>({d1:p.id,d2:null}))});
+ demoSelections.fixtures.push({id:'masters-upcoming',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',round:'2',format:'limited_overs',overs:40,competition:'Example District',opposition:'Valley Masters',ground:'Masters Oval',days:[{date:demoAddDay(first,1),start:'10:00'}],meeting:'Meet at 9:15 am.',min_quicks:3,min_batters:5,staff:[],match_roles:{d1:{captain_id:mastersPlayers[0].id,captain_manual:true,keeper_id:mastersPlayers[5].id,keeper_manual:true}}},slots:mastersPlayers.map(p=>({d1:p.id,d2:null}))});
  // Fictional Sunday age-group and cup teams demonstrate posts across selection groups and dates.
  for(const [key,grade,start] of [['u21','Under 21s','09:00'],['cup','Harbour Cup','12:00']]){
   fixtureGroups.push({id:'group-'+key,club_id:club.id,name:grade,active:true,sort_order:fixtureGroups.length});
   const players=given.map((name,i)=>({...fixtureClone(mastersPlayers[i]),id:key+'-player-'+i,name:name+' '+family[(i+3)%family.length],grade,external_id:'EXAMPLE-'+key+'-'+i,availability:{revision:1,usual_available:true,blocks:[],available_dates:[demoAddDay(first,1)],unavailable_dates:[]}}));
   demoSelections.roster.push(...players);
   const f=fixtureClone(demoSelections.fixtures.find(f=>f.id==='masters-upcoming'));
-  Object.assign(f,{id:key+'-upcoming',publication:1,published_at:fixtureNow()});Object.assign(f.details,{grade,grade_group_id:'group-'+key,competition:'Example Sunday Cup',opposition:'Valley Example CC',days:[{date:demoAddDay(first,1),start}],match_roles:{d1:{captain_id:players[0].id,captain_manual:true,keeper_id:players[5].id,keeper_manual:true}}});
+  Object.assign(f,{id:key+'-upcoming',publication:1,published_at:fixtureNow()});Object.assign(f.details,{grade,grade_group_id:'group-'+key,competition:'Example District',opposition:'Valley Example CC',days:[{date:demoAddDay(first,1),start}],match_roles:{d1:{captain_id:players[0].id,captain_manual:true,keeper_id:players[5].id,keeper_manual:true}}});
   f.slots=players.map(p=>({d1:p.id,d2:null}));f.published={details:fixtureClone(f.details),slots:fixtureClone(f.slots),players:fixtureClone(players)};demoSelections.fixtures.push(f);
  }
  demoSeasonSetup().appointments={'group-first':'user-jordan','group-second':'user-combined'};
  demoGroups={revision:1,selection_groups:[{id:'sg-senior',name:'Senior Grade Teams',batting_enabled:true},{id:'sg-masters',name:'Masters',batting_enabled:false},{id:'sg-cups',name:'Sunday teams',batting_enabled:false}],grades:fixtureGroups.map(g=>({...g,selection_group_id:g.id==='group-masters'?'sg-masters':['group-u21','group-cup'].includes(g.id)?'sg-cups':'sg-senior'})),mappings:[],season:'demo-season',catalogue:'demo-catalogue',teams:demoSourceTeams()};
  demoPermissions={revision:1,club_head_id:'user-head',groups:[{id:'sg-senior',name:'Senior Grade Teams',head_id:'user-head',members:[{user_id:'user-head',access:'edit'},{user_id:'user-selector',access:'edit'}]},{id:'sg-masters',name:'Masters',head_id:'user-masters-head',members:[{user_id:'user-masters-head',access:'edit'},{user_id:'user-selector',access:'view'}]},{id:'sg-cups',name:'Sunday teams',head_id:'user-head',members:[{user_id:'user-head',access:'edit'}]}],invites:[]};
  demoSocial.managers=['user-social','user-combined'];demoSocial.settings={...demoSocial.settings,grade_labels:[],title:'TEAM SELECTIONS'};
- demoConnection={club_name:club.name,revision:0,request:{association:'Example District Cricket Association',club_url:'',contact_name:'Sam Taylor',contact_role:'Club Admin',contact_email:'sam@example.test'},state:empty?'not_requested':'connected',configured:!empty,verified:!empty,connection_version:empty?0:1,polling_enabled:!empty,organisation_id:empty?'':'11111111-1111-4111-8111-111111111111',association_id:empty?'':'22222222-2222-4222-8222-222222222222'};
+ demoConnection={club_name:club.name,association_name:empty?'':'Example District',revision:0,request:{association:'Example District Cricket Association',club_url:'',contact_name:'Sam Taylor',contact_role:'Club Admin',contact_email:'sam@example.test'},state:empty?'not_requested':'connected',configured:!empty,verified:!empty,connection_version:empty?0:1,polling_enabled:!empty,organisation_id:empty?'':'11111111-1111-4111-8111-111111111111',association_id:empty?'':'22222222-2222-4222-8222-222222222222'};
  demoWeek={settings:{revision:1,reminders_enabled:false,acknowledgement_enabled:true,deadline_weekday:4,deadline_time:'18:00:00'},plans:[],calendar_active:false,acknowledgements:[]};
  demoAwardScopes={};demoAwardLabels={};demoTeamWeek=createTeamWeekDemo(()=>club.name,end=>demoSharedResults.awards(end));demoPlayerWeek=createPlayerWeekDemo(()=>club.name,end=>demoSharedResults.awards(end));
  if(empty){fixtureGroups.splice(0);demoSelections.fixtures=[];demoSelections.roster=[];demoSelections.group_links=[];demoSelections.selectors=[];demoSelections.access.head_selector_id=null;demoGroups.selection_groups=[];demoGroups.grades=[];demoGroups.season='';demoGroups.teams=[];demoPermissions.groups=[];demoPermissions.club_head_id=null;demoSeasonSetup().appointments={};fixtureRows.club_memberships=fixtureRows.club_memberships.filter(m=>m.user_id==='user-admin');fixtureRows.user_profiles=fixtureRows.user_profiles.filter(m=>m.user_id==='user-admin');fixtureRows.players=[];fixtureRows.club_access_grants=[];}
@@ -38369,6 +38385,14 @@ function demoSeedCurrent({empty=false}={}){
   }
   // These fictional cards are generated from these exact roster IDs.
   demoSelections.scorecard_links=demoSelections.roster.map(p=>({source_id:'demo-'+p.id,roster_id:p.id}));
+  // A fictional twelfth player illustrates the imported-player review flow.
+  const pending=Object.entries(demoScorecards).filter(([,card])=>card.grade==='2nd Grade').sort((a,b)=>b[1].dates[0].localeCompare(a[1].dates[0]))[0];
+  demoSelections.identity_reviews=[];
+  if(pending){
+   const [snapshot_id,card]=pending,source_id='demo-new-casey',name='Casey Newcombe',fixture=demoSelections.fixtures.find(f=>demoSelections.result_sources[f.id]?.match_id===card.match_id);
+   card.teams[0].players.push({player_id:source_id,name});
+   if(fixture)demoSelections.identity_reviews.push({source_id,name,snapshot_id,fixture_id:fixture.id,team_id:card.teams[0].id});
+  }
   const abandoned={id:'masters-abandoned',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',format:'limited_overs',round:'1',competition:'Example District',opposition:'Hill Example CC',ground:'Masters Oval',days:[{date:demoAddDay(first,-7),start:'12:00'}],cancelled:true,staff:[],match_roles:{d1:{captain_id:null,keeper_id:null}}},slots:Array.from({length:11},()=>({d1:null,d2:null}))};
   demoSelections.fixtures.push(abandoned);demoSelections.result_sources||={};demoSelections.result_sources[abandoned.id]={no_play:'abandoned'};
  }
@@ -38489,7 +38513,7 @@ supabase.rpc=async function(name,args={}){
    if(a==='save_request'){if(d.revision!==demoConnection.revision)return demoFail('Reload the request before saving');demoConnection.request=fixtureClone(d.request);demoConnection.revision++;}
    else if(a==='mark_requested'){if(!d.authorised||d.revision!==demoConnection.revision)return demoFail('Confirm the request was sent');demoConnection.requested_at=fixtureNow();demoConnection.state='awaiting_key';demoConnection.revision++;}
    else if(a==='clear_requested'){delete demoConnection.requested_at;demoConnection.state='not_requested';demoConnection.revision++;}
-   else if(a==='configure'){if(d.api_key!=='DEMO-KEY-NOT-REAL')return demoFail('Use the example credentials button. Do not enter a real API key in the demo.');Object.assign(demoConnection,{organisation_id:d.organisation_id,association_id:d.association_id,configured:true,verified:false,state:'needs_check',polling_enabled:false,connection_version:demoConnection.connection_version+1});}
+   else if(a==='configure'){if(d.api_key!=='DEMO-KEY-NOT-REAL')return demoFail('Use the example credentials button. Do not enter a real API key in the demo.');Object.assign(demoConnection,{organisation_id:d.organisation_id,association_id:d.association_id,association_name:d.association_name||null,configured:true,verified:false,state:'needs_check',polling_enabled:false,connection_version:demoConnection.connection_version+1});}
    else return demoFail('Unknown connection action');
    return demoOK(demoConnection);
   }
@@ -38562,6 +38586,17 @@ supabase.rpc=async function(name,args={}){
   if(name==='team_of_week_api'||name==='player_of_week_api'){
    if(!demoIsSocial())return demoFail('Socials Manager access required');const result=await (name==='team_of_week_api'?demoTeamWeek:demoPlayerWeek).rpc(name,args);if(a==='context'&&result.data)demoFilterAwardContext(result.data,d.award_scope||demoScope(name==='team_of_week_api'?'team_week':'player_week').award_scope);return result;
   }
+  if(name==='playcricket_team_api'||name==='confirm_scorecard_player'){
+   const values=name==='confirm_scorecard_player'?args.p_values:d,card=demoScorecards[values?.snapshot_id],source=demoSelections.identity_reviews?.find(r=>r.snapshot_id===values?.snapshot_id),fixture=demoSelections.fixtures.find(f=>f.id===values?.fixture_id||f.id===source?.fixture_id);
+   const canAdd=isAdmin()||demoPermissions.groups.length>0&&demoPermissions.groups.every(g=>demoGrant(g.id)>=2);
+   if(!membership||(!isAdmin()&&!(fixture&&demoGrant(demoGroupFor(fixture))>0)&&!['coach','head_coach','captain'].includes(membership.permission_role)&&!demoIsSocial()))return demoFail('Staff access is required');
+   if(name==='confirm_scorecard_player'&&values?.create_new&&!canAdd)return demoFail('Selector or Club Admin access is required to add a player');
+   if(!card)return demoFail('Load the fictional scorecard again');
+   const data=await demoScorecardTeams(name==='confirm_scorecard_player'?'confirm_identity':a,{...values,...(name==='confirm_scorecard_player'?{request_id:args.p_request_id}:{})});
+   if(name==='playcricket_team_api'&&a==='context')data.can_add_player=canAdd;
+   if(name==='confirm_scorecard_player'&&data.player_id){demoScorePlayerLinks=demoScorePlayerLinks.filter(l=>l.source_player_id!==data.source_player_id);demoScorePlayerLinks.push({source_player_id:data.source_player_id,player_id:data.player_id});}
+   return demoOK(data);
+  }
   if(name==='club_selections_api'){
    if(['player_link_context','confirm_player_link','decline_player_link'].includes(a)){
     if(!['player','both'].includes(membership?.involvement))return demoFail('A verified player account in this club is required');
@@ -38603,6 +38638,7 @@ supabase.rpc=async function(name,args={}){
      const source=demoSelections.result_sources?.[f.id],completed=!!source?.match_id&&!source.no_play&&Object.values(demoScorecards).some(card=>card.match_id===source.match_id&&card.status==='completed');
      return {...base,no_play:source?.no_play||null,result_complete:completed,selection_group_id:group,normal_player_limit:demoNormalPlayerLimit(f),draft_visible:view,can_edit:demoGrant(group)>=2,can_publish:isAdmin()||head===uid,can_unlock:isAdmin()||head===uid,group_head_id:head,can_comment:view,can_post_comment:demoGrant(group)>=2||demoCaptainUsers(f.details).includes(uid),issues:[]};
     });c.can_view_board=isAdmin()||selector||c.captain;
+    c.identity_reviews=(demoSelections.identity_reviews||[]).filter(r=>!demoSelections.scorecard_links.some(l=>l.source_id===r.source_id)&&c.fixtures.some(f=>f.id===r.fixture_id&&f.draft_visible));
     if(c.can_view_board)c.returning_context={season:fixtureClone(demoSelections.stats_season),no_play:c.fixtures.filter(f=>demoSelections.result_sources?.[f.id]?.no_play).map(f=>f.id)};
     return demoOK(c);
    }

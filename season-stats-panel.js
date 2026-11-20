@@ -2,7 +2,7 @@ import {buildSeasonStats, resolveSelectionStatsTeams, compareSelectedGrades, com
 import {buildSelectionEvidence} from './selection-evidence.js?v=0.8.62.366';
 import {evidenceStyles, renderEvidenceBadges, bindEvidenceDetails, clearEvidenceLinks} from './selection-evidence-ui.js?v=0.8.62.366';
 
-import {renderStatsSetup,bindStatsSetup,statsSetupChanged} from './season-stats-settings.js?v=0.8.62.366';
+import {renderStatsSetup,bindStatsSetup,statsSetupChanged} from './season-stats-settings.js?v=0.8.62.369';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const numeric = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('en-AU', {maximumFractionDigits:2});
@@ -121,6 +121,11 @@ export function createSeasonStatsPanel(h) {
     if (!here(s)) return;
     clearEvidenceLinks(s.host);
     const state = s.state, data = s.context;
+    const competitionNames=data?statsCompetitions(data):[];
+    if (data && state.competition != null && !competitionNames.includes(state.competition)) {
+      state.competition=undefined;state.grade='';state.firstTeam='';state.secondTeam='';
+      state.format=defaultStatsView(data,s.preferredFormat);
+    }
     if (data && !statsViews(data,state.competition).includes(state.format)) state.format=defaultStatsView(data,s.preferredFormat,state.competition);
     const open = new Set([...s.host.querySelectorAll('[data-stats-player][open]')].map(el => el.dataset.statsPlayer));
     const disabled = s.busy ? 'disabled' : '';
@@ -172,7 +177,6 @@ export function createSeasonStatsPanel(h) {
     const knownFormats = statsViews(data || {},state.competition).filter(f=>f!=='unknown');
     const formats = [...knownFormats,...(allTotals?.formats || []).filter(f => !knownFormats.includes(f))];
     const viewLabel = f => f === 'competition' ? 'Competition' : ['limited_overs','long_form'].includes(f) ? STATS_FORMATS[f] + ' only' : STATS_FORMATS[f] || f;
-    const competitionNames=data?statsCompetitions(data):[];
     const competitionPicker=competitionNames.length>1?`<label>Competition<select data-stats-competition ${disabled}><option value="">All competitions</option>${competitionNames.map(name=>`<option value="${escape(JSON.stringify(name))}" ${state.competition===name?'selected':''}>${escape(name || 'Competition unknown')}</option>`).join('')}</select></label>`:'';
     const formatPicker = `<label class="ss-format">Stats view<select data-stats-filter="format" ${disabled}>${formats.map(f => `<option value="${escape(f)}" ${state.format === f ? 'selected' : ''}>${escape(viewLabel(f))}</option>`).join('')}</select></label>`;
     const totals = data ? buildSeasonStats(data, state.compare ? {...state, groups:[primary, secondary].filter(Boolean).map(team => JSON.stringify([String(team.competition || '').trim(), String(team.grade || '').trim()]))} : state) : null;

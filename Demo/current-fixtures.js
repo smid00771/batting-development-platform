@@ -64,21 +64,21 @@ function demoSeedCurrent({empty=false}={}){
  demoSelections.selectors=['user-selector','user-head','user-masters-head'];demoSelections.access.head_selector_id='user-head';
  const mastersNames=['Drew Kelly','Lee Adams','Pat Foster','Cameron Ward','Les Turner','Andy Cross','Chris Cole','Ben Dunn','Glen Hill','Mark Ross','Paul Woods'];
  const mastersPlayers=mastersNames.map((name,i)=>({id:'masters-player-'+i,name,grade:'Masters',external_id:'EXAMPLE-M-'+i,active:true,user_id:null,batting:i<6?'top':'lower',bowling:i>6?'pace':'none',bowling_load:'frontline',keeper:i===5,availability:{revision:1,usual_available:false,blocks:[],available_dates:[demoAddDay(first,1)],unavailable_dates:[]}}));demoSelections.roster.push(...mastersPlayers);
- demoSelections.fixtures.push({id:'masters-upcoming',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',round:'2',format:'limited_overs',overs:40,competition:'Example Masters',opposition:'Valley Masters',ground:'Masters Oval',days:[{date:demoAddDay(first,1),start:'10:00'}],meeting:'Meet at 9:15 am.',min_quicks:3,min_batters:5,staff:[],match_roles:{d1:{captain_id:mastersPlayers[0].id,captain_manual:true,keeper_id:mastersPlayers[5].id,keeper_manual:true}}},slots:mastersPlayers.map(p=>({d1:p.id,d2:null}))});
+ demoSelections.fixtures.push({id:'masters-upcoming',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',round:'2',format:'limited_overs',overs:40,competition:'Example District',opposition:'Valley Masters',ground:'Masters Oval',days:[{date:demoAddDay(first,1),start:'10:00'}],meeting:'Meet at 9:15 am.',min_quicks:3,min_batters:5,staff:[],match_roles:{d1:{captain_id:mastersPlayers[0].id,captain_manual:true,keeper_id:mastersPlayers[5].id,keeper_manual:true}}},slots:mastersPlayers.map(p=>({d1:p.id,d2:null}))});
  // Fictional Sunday age-group and cup teams demonstrate posts across selection groups and dates.
  for(const [key,grade,start] of [['u21','Under 21s','09:00'],['cup','Harbour Cup','12:00']]){
   fixtureGroups.push({id:'group-'+key,club_id:club.id,name:grade,active:true,sort_order:fixtureGroups.length});
   const players=given.map((name,i)=>({...fixtureClone(mastersPlayers[i]),id:key+'-player-'+i,name:name+' '+family[(i+3)%family.length],grade,external_id:'EXAMPLE-'+key+'-'+i,availability:{revision:1,usual_available:true,blocks:[],available_dates:[demoAddDay(first,1)],unavailable_dates:[]}}));
   demoSelections.roster.push(...players);
   const f=fixtureClone(demoSelections.fixtures.find(f=>f.id==='masters-upcoming'));
-  Object.assign(f,{id:key+'-upcoming',publication:1,published_at:fixtureNow()});Object.assign(f.details,{grade,grade_group_id:'group-'+key,competition:'Example Sunday Cup',opposition:'Valley Example CC',days:[{date:demoAddDay(first,1),start}],match_roles:{d1:{captain_id:players[0].id,captain_manual:true,keeper_id:players[5].id,keeper_manual:true}}});
+  Object.assign(f,{id:key+'-upcoming',publication:1,published_at:fixtureNow()});Object.assign(f.details,{grade,grade_group_id:'group-'+key,competition:'Example District',opposition:'Valley Example CC',days:[{date:demoAddDay(first,1),start}],match_roles:{d1:{captain_id:players[0].id,captain_manual:true,keeper_id:players[5].id,keeper_manual:true}}});
   f.slots=players.map(p=>({d1:p.id,d2:null}));f.published={details:fixtureClone(f.details),slots:fixtureClone(f.slots),players:fixtureClone(players)};demoSelections.fixtures.push(f);
  }
  demoSeasonSetup().appointments={'group-first':'user-jordan','group-second':'user-combined'};
  demoGroups={revision:1,selection_groups:[{id:'sg-senior',name:'Senior Grade Teams',batting_enabled:true},{id:'sg-masters',name:'Masters',batting_enabled:false},{id:'sg-cups',name:'Sunday teams',batting_enabled:false}],grades:fixtureGroups.map(g=>({...g,selection_group_id:g.id==='group-masters'?'sg-masters':['group-u21','group-cup'].includes(g.id)?'sg-cups':'sg-senior'})),mappings:[],season:'demo-season',catalogue:'demo-catalogue',teams:demoSourceTeams()};
  demoPermissions={revision:1,club_head_id:'user-head',groups:[{id:'sg-senior',name:'Senior Grade Teams',head_id:'user-head',members:[{user_id:'user-head',access:'edit'},{user_id:'user-selector',access:'edit'}]},{id:'sg-masters',name:'Masters',head_id:'user-masters-head',members:[{user_id:'user-masters-head',access:'edit'},{user_id:'user-selector',access:'view'}]},{id:'sg-cups',name:'Sunday teams',head_id:'user-head',members:[{user_id:'user-head',access:'edit'}]}],invites:[]};
  demoSocial.managers=['user-social','user-combined'];demoSocial.settings={...demoSocial.settings,grade_labels:[],title:'TEAM SELECTIONS'};
- demoConnection={club_name:club.name,revision:0,request:{association:'Example District Cricket Association',club_url:'',contact_name:'Sam Taylor',contact_role:'Club Admin',contact_email:'sam@example.test'},state:empty?'not_requested':'connected',configured:!empty,verified:!empty,connection_version:empty?0:1,polling_enabled:!empty,organisation_id:empty?'':'11111111-1111-4111-8111-111111111111',association_id:empty?'':'22222222-2222-4222-8222-222222222222'};
+ demoConnection={club_name:club.name,association_name:empty?'':'Example District',revision:0,request:{association:'Example District Cricket Association',club_url:'',contact_name:'Sam Taylor',contact_role:'Club Admin',contact_email:'sam@example.test'},state:empty?'not_requested':'connected',configured:!empty,verified:!empty,connection_version:empty?0:1,polling_enabled:!empty,organisation_id:empty?'':'11111111-1111-4111-8111-111111111111',association_id:empty?'':'22222222-2222-4222-8222-222222222222'};
  demoWeek={settings:{revision:1,reminders_enabled:false,acknowledgement_enabled:true,deadline_weekday:4,deadline_time:'18:00:00'},plans:[],calendar_active:false,acknowledgements:[]};
  demoAwardScopes={};demoAwardLabels={};demoTeamWeek=createTeamWeekDemo(()=>club.name,end=>demoSharedResults.awards(end));demoPlayerWeek=createPlayerWeekDemo(()=>club.name,end=>demoSharedResults.awards(end));
  if(empty){fixtureGroups.splice(0);demoSelections.fixtures=[];demoSelections.roster=[];demoSelections.group_links=[];demoSelections.selectors=[];demoSelections.access.head_selector_id=null;demoGroups.selection_groups=[];demoGroups.grades=[];demoGroups.season='';demoGroups.teams=[];demoPermissions.groups=[];demoPermissions.club_head_id=null;demoSeasonSetup().appointments={};fixtureRows.club_memberships=fixtureRows.club_memberships.filter(m=>m.user_id==='user-admin');fixtureRows.user_profiles=fixtureRows.user_profiles.filter(m=>m.user_id==='user-admin');fixtureRows.players=[];fixtureRows.club_access_grants=[];}
@@ -119,6 +119,14 @@ function demoSeedCurrent({empty=false}={}){
   }
   // These fictional cards are generated from these exact roster IDs.
   demoSelections.scorecard_links=demoSelections.roster.map(p=>({source_id:'demo-'+p.id,roster_id:p.id}));
+  // A fictional twelfth player illustrates the imported-player review flow.
+  const pending=Object.entries(demoScorecards).filter(([,card])=>card.grade==='2nd Grade').sort((a,b)=>b[1].dates[0].localeCompare(a[1].dates[0]))[0];
+  demoSelections.identity_reviews=[];
+  if(pending){
+   const [snapshot_id,card]=pending,source_id='demo-new-casey',name='Casey Newcombe',fixture=demoSelections.fixtures.find(f=>demoSelections.result_sources[f.id]?.match_id===card.match_id);
+   card.teams[0].players.push({player_id:source_id,name});
+   if(fixture)demoSelections.identity_reviews.push({source_id,name,snapshot_id,fixture_id:fixture.id,team_id:card.teams[0].id});
+  }
   const abandoned={id:'masters-abandoned',club_id:club.id,revision:1,publication:0,published:null,details:{grade:'Masters',grade_group_id:'group-masters',format:'limited_overs',round:'1',competition:'Example District',opposition:'Hill Example CC',ground:'Masters Oval',days:[{date:demoAddDay(first,-7),start:'12:00'}],cancelled:true,staff:[],match_roles:{d1:{captain_id:null,keeper_id:null}}},slots:Array.from({length:11},()=>({d1:null,d2:null}))};
   demoSelections.fixtures.push(abandoned);demoSelections.result_sources||={};demoSelections.result_sources[abandoned.id]={no_play:'abandoned'};
  }
@@ -239,7 +247,7 @@ supabase.rpc=async function(name,args={}){
    if(a==='save_request'){if(d.revision!==demoConnection.revision)return demoFail('Reload the request before saving');demoConnection.request=fixtureClone(d.request);demoConnection.revision++;}
    else if(a==='mark_requested'){if(!d.authorised||d.revision!==demoConnection.revision)return demoFail('Confirm the request was sent');demoConnection.requested_at=fixtureNow();demoConnection.state='awaiting_key';demoConnection.revision++;}
    else if(a==='clear_requested'){delete demoConnection.requested_at;demoConnection.state='not_requested';demoConnection.revision++;}
-   else if(a==='configure'){if(d.api_key!=='DEMO-KEY-NOT-REAL')return demoFail('Use the example credentials button. Do not enter a real API key in the demo.');Object.assign(demoConnection,{organisation_id:d.organisation_id,association_id:d.association_id,configured:true,verified:false,state:'needs_check',polling_enabled:false,connection_version:demoConnection.connection_version+1});}
+   else if(a==='configure'){if(d.api_key!=='DEMO-KEY-NOT-REAL')return demoFail('Use the example credentials button. Do not enter a real API key in the demo.');Object.assign(demoConnection,{organisation_id:d.organisation_id,association_id:d.association_id,association_name:d.association_name||null,configured:true,verified:false,state:'needs_check',polling_enabled:false,connection_version:demoConnection.connection_version+1});}
    else return demoFail('Unknown connection action');
    return demoOK(demoConnection);
   }
@@ -312,6 +320,17 @@ supabase.rpc=async function(name,args={}){
   if(name==='team_of_week_api'||name==='player_of_week_api'){
    if(!demoIsSocial())return demoFail('Socials Manager access required');const result=await (name==='team_of_week_api'?demoTeamWeek:demoPlayerWeek).rpc(name,args);if(a==='context'&&result.data)demoFilterAwardContext(result.data,d.award_scope||demoScope(name==='team_of_week_api'?'team_week':'player_week').award_scope);return result;
   }
+  if(name==='playcricket_team_api'||name==='confirm_scorecard_player'){
+   const values=name==='confirm_scorecard_player'?args.p_values:d,card=demoScorecards[values?.snapshot_id],source=demoSelections.identity_reviews?.find(r=>r.snapshot_id===values?.snapshot_id),fixture=demoSelections.fixtures.find(f=>f.id===values?.fixture_id||f.id===source?.fixture_id);
+   const canAdd=isAdmin()||demoPermissions.groups.length>0&&demoPermissions.groups.every(g=>demoGrant(g.id)>=2);
+   if(!membership||(!isAdmin()&&!(fixture&&demoGrant(demoGroupFor(fixture))>0)&&!['coach','head_coach','captain'].includes(membership.permission_role)&&!demoIsSocial()))return demoFail('Staff access is required');
+   if(name==='confirm_scorecard_player'&&values?.create_new&&!canAdd)return demoFail('Selector or Club Admin access is required to add a player');
+   if(!card)return demoFail('Load the fictional scorecard again');
+   const data=await demoScorecardTeams(name==='confirm_scorecard_player'?'confirm_identity':a,{...values,...(name==='confirm_scorecard_player'?{request_id:args.p_request_id}:{})});
+   if(name==='playcricket_team_api'&&a==='context')data.can_add_player=canAdd;
+   if(name==='confirm_scorecard_player'&&data.player_id){demoScorePlayerLinks=demoScorePlayerLinks.filter(l=>l.source_player_id!==data.source_player_id);demoScorePlayerLinks.push({source_player_id:data.source_player_id,player_id:data.player_id});}
+   return demoOK(data);
+  }
   if(name==='club_selections_api'){
    if(['player_link_context','confirm_player_link','decline_player_link'].includes(a)){
     if(!['player','both'].includes(membership?.involvement))return demoFail('A verified player account in this club is required');
@@ -353,6 +372,7 @@ supabase.rpc=async function(name,args={}){
      const source=demoSelections.result_sources?.[f.id],completed=!!source?.match_id&&!source.no_play&&Object.values(demoScorecards).some(card=>card.match_id===source.match_id&&card.status==='completed');
      return {...base,no_play:source?.no_play||null,result_complete:completed,selection_group_id:group,normal_player_limit:demoNormalPlayerLimit(f),draft_visible:view,can_edit:demoGrant(group)>=2,can_publish:isAdmin()||head===uid,can_unlock:isAdmin()||head===uid,group_head_id:head,can_comment:view,can_post_comment:demoGrant(group)>=2||demoCaptainUsers(f.details).includes(uid),issues:[]};
     });c.can_view_board=isAdmin()||selector||c.captain;
+    c.identity_reviews=(demoSelections.identity_reviews||[]).filter(r=>!demoSelections.scorecard_links.some(l=>l.source_id===r.source_id)&&c.fixtures.some(f=>f.id===r.fixture_id&&f.draft_visible));
     if(c.can_view_board)c.returning_context={season:fixtureClone(demoSelections.stats_season),no_play:c.fixtures.filter(f=>demoSelections.result_sources?.[f.id]?.no_play).map(f=>f.id)};
     return demoOK(c);
    }

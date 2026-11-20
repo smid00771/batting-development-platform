@@ -5,6 +5,34 @@ import {createScorecardTeams,scorecardPlayerMatches,scorecardFixture} from '../p
 import {createScorecardTeamDemo} from '../playcricket-team-demo.js';
 const require=createRequire(import.meta.url),{JSDOM}=require('jsdom');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+test('an unmatched imported player has an explicit add choice and an existing-player alternative',async()=>{
+ const ctx=context();ctx.can_add_player=true;ctx.card.provider='playhq_au';ctx.card.teams[0].players[1].name='Casey Newcombe';
+ const h=harness(async(args,name)=>({data:name==='confirm_scorecard_player'?{confirmed:true,added:true,name:'Casey Newcombe'}:ctx}),{identityOnly:true,sourceIds:['source-b']});await settle();
+ assert.match(h.host.textContent,/No matching player found. Add Casey Newcombe to your Playing List/);
+ assert.ok(h.host.querySelector('[data-pc-player]'));assert.equal(h.calls.length,1);
+ h.host.querySelector('[data-pc-add]').click();await settle();
+ const save=h.calls.find(x=>x.name==='confirm_scorecard_player');assert.equal(save.args.p_values.create_new,true);assert.equal(save.args.p_values.expected_name,'Casey Newcombe');assert.equal(save.args.p_values.roster_id,undefined);
+ assert.equal(h.changed,1);assert.equal(h.host.textContent,'');assert.equal(h.calls.some(x=>['preview','apply'].includes(x.args.p_action)),false);
+});
+test('add-player confirmation retries the same request and remains locked after an interrupted save',async()=>{
+ const ctx=context();ctx.can_add_player=true;ctx.card.provider='playhq_au';ctx.card.teams[0].players[1].name='Casey Newcombe';let attempts=0;
+ const h=harness(async(args,name)=>name==='confirm_scorecard_player'?(++attempts===1?{error:{message:'Connection interrupted'}}:{data:{confirmed:true,added:true}}):{data:ctx},{identityOnly:true,sourceIds:['source-b']});await settle();
+ h.host.querySelector('[data-pc-add]').click();await settle();assert.match(h.host.textContent,/Retry adding player/);assert.equal(h.ui.canLeave(),false);assert.equal(h.host.querySelector('[data-pc-add]').disabled,true);
+ h.host.querySelector('[data-pc-retry-identity]').click();await settle();const saves=h.calls.filter(x=>x.name==='confirm_scorecard_player');assert.deepEqual(saves[0].args,saves[1].args);assert.equal(h.changed,1);
+});
+test('an existing-player suggestion is reviewed before offering Add and creation permission is respected',async()=>{
+ const ctx=context();ctx.can_add_player=true;ctx.roster[1].name='Ollie Smith';ctx.card.teams[0].players[1].name='Oliver Smith';
+ const h=harness(async()=>({data:ctx}),{identityOnly:true,sourceIds:['source-b']});await settle();assert.ok(h.host.querySelector('[data-pc-same]'));assert.equal(h.host.querySelector('[data-pc-add]'),null);
+ h.host.querySelector('[data-pc-different]').click();assert.ok(h.host.querySelector('[data-pc-add]'));assert.equal(h.calls.length,1);
+ ctx.can_add_player=false;const denied=harness(async()=>({data:ctx}),{identityOnly:true,sourceIds:['source-b']});await settle();denied.host.querySelector('[data-pc-different]').click();assert.equal(denied.host.querySelector('[data-pc-add]'),null);assert.match(denied.host.textContent,/Ask a selector or Club Admin/);
+});
+test('demo adds one linked player without changing selections or creating an account',async()=>{
+ const state={roster:[],fixtures:[{id:'f',details:{grade:'Second',days:[{date:'2026-11-11'}]},slots:[]}]},card={provider:'playhq_au',status:'completed',dates:['2026-11-11'],teams:[{id:'ours',players:[{player_id:'source',name:'Casey Newcombe'}]}]};
+ const rpc=createScorecardTeamDemo(()=>state,()=>card),command={snapshot_id:'s',team_id:'ours',fixture_id:'f',source_player_id:'source',expected_name:'Casey Newcombe',create_new:true,request_id:'request'},before=structuredClone(state.fixtures);
+ const result=await rpc('confirm_identity',command);assert.equal(result.added,true);assert.deepEqual(await rpc('confirm_identity',command),result);assert.equal(state.roster.length,1);assert.equal(state.roster[0].name,'Casey Newcombe');assert.equal(state.scorecard_links[0].roster_id,result.roster_id);assert.deepEqual(state.fixtures,before);
+ await assert.rejects(rpc('confirm_identity',{...command,request_id:'another'}),/already on the Playing List/);
+});
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function settle(){for(let i=0;i<8;i++)await tick();}
 function context(){return {enabled:true,our_team:'ours',card:{status:'completed',match_id:'match',grade:'First Grade',teams:[{id:'ours',name:'Our club',lineup_available:true,players:[{player_id:'source-a',name:'Alice'},{player_id:'source-b',name:'Bob'}]}]},fixtures:[{id:'fixture',grade:'First Grade',opposition:'Visitors',days:[{date:'2026-10-10'}],slots:[{d1:'a'},{d1:'c'}]}],roster:[{id:'a',name:'Alice',active:true},{id:'b',name:'Bob',active:true},{id:'c',name:'Chris',active:true}],links:[]};}

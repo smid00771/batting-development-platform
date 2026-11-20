@@ -2,6 +2,19 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const {openDemo}=require('./helpers/demo_harness.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x));
 
+test('the delivered demo adds an unmatched player from the board and updates its Playing List',async t=>{
+ const h=await openDemo({product:'both',role:'admin',journey:'selections'});t.after(h.close);
+ const s=h.window.ensureSelections(),before=clone(s.data.fixtures),count=s.data.roster.length;
+ assert.match(h.document.getElementById('seIdentityReview').textContent,/Casey Newcombe/);
+ await h.click('#seIdentityReview summary');await h.click('[data-se-review-player]');
+ assert.match(h.document.getElementById('seIdentityReview').textContent,/Add Casey Newcombe to your Playing List/);
+ await h.click('[data-pc-add]');
+ assert.equal(s.data.roster.length,count+1);assert.equal(s.data.roster.filter(p=>p.name==='Casey Newcombe').length,1);
+ assert.equal(h.document.querySelectorAll('[data-se-review-player]').length,0);
+ assert.match(h.document.getElementById('seNotice').textContent,/Casey Newcombe added/);
+ assert.deepEqual(clone(s.data.fixtures),before);assert.deepEqual(h.errors.map(e=>e.message),[]);
+});
+
 async function setup(t,{loseConfirmation=false}={}){
  const h=await openDemo({product:'select',role:'head',journey:'selections'});t.after(h.close);
  const s=h.window.ensureSelections(),fixtures=clone(s.data.fixtures.slice(0,2)),players=clone(s.data.roster.filter(p=>p.active).slice(0,3));

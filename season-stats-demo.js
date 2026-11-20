@@ -1,6 +1,6 @@
 import {DEFAULT_STATS_VIEWS,validateStatsViewSettings} from './season-stats.js?v=0.8.62.366';
 // Fictional local data only. Share the demo's saved scorecards with other features.
-export function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub, getToday, getBattingAccess = () => false) {
+export function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub, getToday, getBattingAccess = () => false, getAssociation = () => null) {
   const copy = value => structuredClone(value);
   function seed(state, cards) {
     if (state.stats_seeded) return;
@@ -51,16 +51,17 @@ export function createSeasonStatsDemo(getState, getCards, getLinks, getMember, g
       state.stats_season = {start:d.start, end:d.end, revision:state.stats_season.revision+1};
     }
     seed(state, cards);
-    const season = state.stats_season, fixtures = state.fixtures.map(f => ({id:f.id,...(f.published?.details || f.details),
+    const association=getAssociation(),season = state.stats_season, fixtures = state.fixtures.map(f => ({id:f.id,...(f.published?.details || f.details),
+      competition:(f.published?.details || f.details).competition || association?.name || '',
       match_id:state.result_sources?.[f.id]?.match_id || f.scorecard_sync?.match_id || null, no_play:state.result_sources?.[f.id]?.no_play || false}));
     const wrapped = Object.entries(cards).map(([snapshot_id,scorecard], index) => {
       const fixture = fixtures.find(f => f.match_id === scorecard.match_id);
-      return {snapshot_id, scorecard, our_team:state.result_sources?.[fixture?.id]?.team_id || scorecard.teams[0]?.id, fixture_id:fixture?.id || null,
+      return {snapshot_id, scorecard:scorecard.competition || !association?.name ? scorecard : {...scorecard,competition:association.name}, our_team:state.result_sources?.[fixture?.id]?.team_id || scorecard.teams[0]?.id, fixture_id:fixture?.id || null,
         fetched_at:new Date(Date.UTC(2026,0,1,0,0,index)).toISOString()};
     });
     const identities = state.roster.map(p => ({source_id:'demo-' + p.id, roster_id:p.id, name:p.name}));
     for (const item of state.scorecard_links || []) identities.push({source_id:item.source_id,roster_id:item.roster_id,name:state.roster.find(p => p.id === item.roster_id)?.name});
     for (const item of getLinks()) if (!identities.some(x => x.source_id === item.source_player_id)) identities.push({source_id:item.source_player_id,player_id:item.player_id});
-    return copy({season:{...season,label:season.start.slice(0,4) === season.end.slice(0,4) ? season.start.slice(0,4) : season.start.slice(0,4) + '/' + season.end.slice(2,4)}, today, can_set_season:admin,can_set_stats_views:admin,stats_views:{settings:state.stats_views?.settings || DEFAULT_STATS_VIEWS,revision:state.stats_views?.revision || 0}, cards:wrapped, fixtures, identities});
+    return copy({association,season:{...season,label:season.start.slice(0,4) === season.end.slice(0,4) ? season.start.slice(0,4) : season.start.slice(0,4) + '/' + season.end.slice(2,4)}, today, can_set_season:admin,can_set_stats_views:admin,stats_views:{settings:state.stats_views?.settings || DEFAULT_STATS_VIEWS,revision:state.stats_views?.revision || 0}, cards:wrapped, fixtures, identities});
   };
 }

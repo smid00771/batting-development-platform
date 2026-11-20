@@ -1,0 +1,11 @@
+# Shared club association — .369
+
+City confirmed that all its games belong to NDCA and that association belongs to club setup rather than repeated fixture entry. Store its display name once alongside the existing PlayCricket association identifier. Season stats fills blank legacy fixture and scorecard labels in the authorised response; original fixture records, saved source scorecards, publications, selections, permissions and formats remain unchanged. Explicit existing labels are preserved.
+
+New automatic and manually selected PlayHQ imports inherit the configured association name. The existing connection form stores that name once with its revision and identical-request retry protections. Replacing only credentials retains the name; changing the association identifier without supplying a new name clears the old name. Existing grants and polling configuration are retained.
+
+One association needs no Competition dropdown or duplicate setup row. Clear a stale unknown-competition filter so it cannot leave the screen empty after the repair. Keep explicitly saved overrides and multi-competition compatibility. T20 remains separate; limited overs and long form retain the club's configured combined view. The fictional delivered demo follows the same association model.
+
+Validation: 81 application, stats, connection and delivered-demo checks passed, plus five PGlite database checks covering response inheritance, unchanged saved records, new imports, overrides, permissions, association replacement and retry receipts. The final demo adjustment passed all 15 relevant demo/connection/import checks. Build freshness and whitespace checks passed.
+
+Applied `club_association_stats` and recorded NDCA only for the active Newcastle City club. A read through its existing authorised season-stats API returned 122 fixtures and 46 scorecards, all labelled NDCA, with zero blank labels. Fixture formats remained 56 limited overs, 28 long form and 38 T20. No original fixture or scorecard rows were rewritten. Connection identifiers, generation, active season, polling and verification state were explicitly checked unchanged. Security and performance advisory counts were unchanged from the pre-change baseline; existing unrelated findings remain outside this change.
