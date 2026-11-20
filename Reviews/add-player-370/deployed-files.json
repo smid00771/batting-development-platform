@@ -1,0 +1,42 @@
+[
+  {
+    "file": "app.html",
+    "matches": true,
+    "sha256": "828f47af9359d74a7fec0c45b2844dc884fedd0defc1f333be2e183066882716"
+  },
+  {
+    "file": "app-start.js",
+    "matches": true,
+    "sha256": "eeb99f620be28bcc4bca7f82728324b1aa8441145dec8b55c7255c2423525c83"
+  },
+  {
+    "file": "app.js",
+    "matches": true,
+    "sha256": "0b6ae0695415c12d736d67540702303f06df12fc6de8b1f585a63408dd23d66f"
+  },
+  {
+    "file": "demo.html",
+    "matches": true,
+    "sha256": "279664b53a1786f80ed81195a624c5c58644bea2b04d8f0de9628e26cdd7bd1f"
+  },
+  {
+    "file": "playcricket-team.js",
+    "matches": true,
+    "sha256": "7b3e024ff44b03355a7bc23f2ea5fa32e4978fb7a6fa6d7ee4d2ef0c1c85cf8b"
+  },
+  {
+    "file": "playcricket-team-demo.js",
+    "matches": true,
+    "sha256": "41a218dfc557f55729c7140f9e314e9331ff87932fe0a4b2f9acf25709bcee39"
+  },
+  {
+    "file": "season-stats-panel.js",
+    "matches": true,
+    "sha256": "c2f0b4a0e52459064c0012d1175410d0f8f337e1add1a9f41029a22d0735503f"
+  },
+  {
+    "file": "season-stats-settings.js",
+    "matches": true,
+    "sha256": "02eb67b5f7c7c81665defff585442dcb463c02274a30b03c46d943eea7d14441"
+  }
+]
