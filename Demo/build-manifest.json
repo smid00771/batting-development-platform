@@ -2,7 +2,7 @@
   "appVersion": "0.8.62.371",
   "sources": {
     "action-feedback.js": "ac05754280949d1a30a92a8937e40309104998e9c323d7cc2031bd6feb66d1bc",
-    "app-design.css": "f3e67f73d0fa52dc75cc31a77581bd0a43f153a57fce41e7b47b2ff5db32fe0f",
+    "app-design.css": "29e3a8c992862072268dfbaed460420c7701f5b42db247cd00edf3c103ce8f35",
     "app.js": "78c4fb2885c9d4f1926380d79651e2037572c823bfa8b760e3932e4ef3986eb2",
     "assist-loader.js": "55930bda95399b5ad13b6852302d0ad54f1e038d3923f45aff314876aa3d133f",
     "assist-routing.js": "002d29154788cfce75411a66fd6ad4806cf9583f47a4b3afc3936b782142284a",
