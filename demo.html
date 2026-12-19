@@ -3685,6 +3685,8 @@ html :is(#app,dialog,[role="dialog"]) :is(h1,h2,[aria-level="1"],[aria-level="2"
 #app .player-home-tile[data-home-area="train"] {background:var(--mirelion-sage)}
 #app :is(.plan-section-tile,.training-disclosure,.innings-prep-section,.innings-reflection-options)>summary {background:var(--mirelion-clay-soft)}
 #app :is(.se-picker,.se-pair,.se-calendar button,.se-bulk-players) {border-color:var(--line)}
+#app #seAvailabilityDateForm .se-bulk-players .se-check {display:grid!important;grid-template-columns:18px minmax(0,1fr);min-height:44px;align-items:center}
+#app #seAvailabilityDateForm .se-bulk-players .se-check input {margin:0}
 #app .se-calendar button[aria-pressed="true"] {border-color:#27754b}
 #app .se-calendar button[data-se-availability="unavailable"] {border-color:#cb6c6c}
 #app .se-candidate {color:var(--ink);border-color:var(--line)}
