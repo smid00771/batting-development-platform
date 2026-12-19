@@ -26,6 +26,7 @@ begin
    'opposition','Synthetic visitors','ground','Synthetic ground','days',jsonb_build_array(jsonb_build_object('date',day::text)),
    'min_quicks',0,'min_batters',0,'brackets',false,'match_roles',jsonb_build_object('d1',jsonb_build_object('captain_id',roster[1],'captain_manual',true,'keeper_id',roster[2],'keeper_manual',true)));
   team_slots:=(select jsonb_agg(jsonb_build_object('d1',roster[i],'d2',null) order by i) from generate_series(1,12) i);
+  team_slots:=team_slots||jsonb_build_array(jsonb_build_object('d1',null,'d2',null));
   insert into club_selection_private.fixtures(id,club_id,details,slots) values(fid,c,details,team_slots);
   req:=jsonb_build_object('request_id',gen_random_uuid(),'ids',jsonb_build_array(fid),'revisions',jsonb_build_object(fid::text,1),'acknowledge_balance',true);
   perform set_config('request.jwt.claim.sub',h::text,true);
@@ -61,7 +62,7 @@ begin
   res:=public.club_selections_api(c,'publish',req);assert res->>'published'='true';
   assert public.club_selections_api(c,'publish',req)=res,'Identical retry returns the original receipt';
   reset role;
-  assert (select publication=1 and jsonb_array_length(published->'slots')=12 and published->'slots'=slots from club_selection_private.fixtures where id=fid),'All twelve remain in the published snapshot';
+  assert (select publication=1 and jsonb_array_length(published->'slots')=13 and published->'slots'=slots from club_selection_private.fixtures where id=fid),'All twelve remain in the published snapshot despite an empty extra row';
   assert exists(select 1 from club_batting_private.club_message_recipients mr join club_batting_private.club_messages m on m.id=mr.message_id where m.club_id=c and mr.user_id=u),'Twelfth linked player is notified';
   raise exception using errcode='P0318',message='Rollback synthetic twelve-player test';
  exception when sqlstate 'P0318' then null;

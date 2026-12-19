@@ -101,3 +101,11 @@ test('women’s allowance still blocks fourteen players',async t=>{
  const h=await setup(t,14,13);assert.equal(h.document.querySelector('#seConfirmPublish').disabled,true);
  assert.match(h.document.querySelector('#sePublishChecks').textContent,/14 players/);
 });
+
+test('an empty row does not block the explicit twelve-player publication path',async t=>{
+ const h=await setup(t);h.window.eval(`demoSelections.fixtures.find(f=>f.id==='dev-navy-upcoming').slots.splice(3,0,{d1:null,d2:null});`);
+ await h.window.seReload();await h.window.eval(`seWithSavedRoles(selectionState.data.fixtures.filter(f=>f.id==='dev-navy-upcoming'),sePublishReview)`);await h.settle();
+ assert.equal(h.document.getElementById('seConfirmPublish').disabled,false);await h.click('[data-se-ack-twelve]');
+ if(h.document.querySelector('#seAcknowledge'))await h.click('#seAcknowledge');await h.click('#seConfirmPublish');
+ assert.equal(h.window.eval(`demoSelections.fixtures.find(f=>f.id==='dev-navy-upcoming').published.slots.filter(s=>s.d1).length`),12);assert.deepEqual(h.errors.map(e=>e.message),[]);
+});

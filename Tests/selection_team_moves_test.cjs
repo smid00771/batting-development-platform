@@ -11,7 +11,7 @@ function harness(fixtures=[team('A'),team('B'),team('C')]){
  const s={key:'selector:club',view:'board',busy:false,pending:null,undo:[],data:{selector:true,fixtures,roster,access:{timezone:'UTC'}}},calls=[],notices=[],orders=[];let saveResult=true;
  const c=vm.createContext({Date,Intl,structuredClone,selectionEvidence:{pause(){}},ensureSelections:()=>s,selectionState:s,currentTab:'teams',selectionsScopeKey:()=>s.key,seName:id=>s.data.roster.find(p=>p.id===id)?.name||'Vacant',seNotice:text=>notices.push(text),seDate:String,sePickerSaved(){s.active=null;},seBoard(){},seFocusOrder(){},seMoveOrder:async(...args)=>{orders.push(args);return true;},seMutate:async(action,data,options)=>{calls.push({action,data,options});return saveResult;}});
  vm.runInContext(fs.readFileSync('player-bowling.js','utf8').replace(/^export /gm,''),c);
- vm.runInContext(['seDayStatus','seClockMinutes','seMatchDuration','seDayWindow','seOverlap','seDayTime','seUsed','seFixtureCompleted','seFixtureLocked','seOrderName','seTeamPlayerLimit','seTeamNumbers','seBlankSlots','seClearTeam','seTrimSlots','seOverflow','seOverflowText','seTransferProblem','seMovePlan','seMovePlayer','seClearOrder'].map(extract).join('\n'),c);
+ vm.runInContext(['seDayStatus','seClockMinutes','seMatchDuration','seDayWindow','seOverlap','seDayTime','seUsed','seFixtureCompleted','seFixtureLocked','seOrderName','seTeamPlayerLimit','seTeamNumbers','seBlankSlots','seClearTeam','seTrimSlots','seOverflow','seOccupiedSlotCount','seOverflowText','seTransferProblem','seMovePlan','seMovePlayer','seClearOrder'].map(extract).join('\n'),c);
  return {c,s,calls,notices,orders,saved:value=>saveResult=value};
 }
 const occupied=(f,day='d1')=>f.slots.map(slot=>slot[day]).filter(Boolean);
@@ -276,4 +276,13 @@ test('clear team saves an empty XI, hides its clear action and restores both day
  await h.c.seClearTeam('A',a.revision);assert.equal(h.requests.length,1);assert.equal(h.document.querySelector('[data-se-team="A"] [data-se-clear-team]'),null);assert.ok(h.document.querySelector('[data-se-team="B"] [data-se-clear-team]'));
  assert.equal(h.s.data.fixtures[0].slots.length,11);assert.equal(occupied(h.s.data.fixtures[0]).length,0);assert.equal(occupied(h.s.data.fixtures[0],'d2').length,0);assert.deepEqual(plain(h.s.data.fixtures[1]),before[1]);
  const undo=h.s.undo.at(-1);await h.c.seMutate('save_board',{fixtures:undo.before.map(f=>({...f,revision:undo.expected[f.id]}))});assert.deepEqual(plain(h.s.data.fixtures[0].slots),before[0].slots);
+});
+
+test('wholly empty rows do not add players or prevent twelve-player confirmation',()=>{
+ const h=harness(),f=team('A',11,{twoDays:true,brackets:true});f.slots.splice(2,0,{d1:null,d2:null});
+ assert.equal(h.c.seOccupiedSlotCount(f),11);assert.equal(h.c.seOverflowText(f),'');
+ f.slots.push({d1:'extra',d2:'extra'});assert.match(h.c.seOverflowText(f),/12 players.*confirmation required/);
+ h.c.seDraftChanged=()=>false;f.published={};assert.equal(h.c.seOverflowText(f),'');
+ f.published=null;f.slots[12].d1=null;assert.equal(h.c.seOccupiedSlotCount(f),12,'A Day 2-only player still occupies a place');assert.match(h.c.seOverflowText(f),/Day 2: 12 players/);
+ f.slots[0].d2=null;assert.match(h.c.seOverflowText(f),/More than 11 slots/,'Separate bracket positions still need arranging when both days have eleven');
 });

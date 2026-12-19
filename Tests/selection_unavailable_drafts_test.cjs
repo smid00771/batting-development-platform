@@ -14,7 +14,7 @@ function harness(){
    const revisions={};for(const f of data.fixtures){const old=server.find(x=>x.id===f.id);Object.assign(old,structuredClone(f),{revision:old.revision+1});revisions[f.id]=old.revision;}
    const result={saved:true,revisions};receipts.set(data.request_id,result);if(lost){lost=false;throw Error('Connection interrupted');}return result;
   }});
- vm.runInContext(['seDayStatus','seFixtureCompleted','seFixtureLocked','seMatchGroup','seMatchRoles','sePrepareMatch','seUnavailableDrafts','seClearUnavailableDrafts','seMutate','sePersist'].map(extract).join('\n'),c);
+ vm.runInContext(['seDayStatus','seFixtureCompleted','seFixtureLocked','seMatchGroup','seMatchRoles','sePrepareMatch','seTrimSlots','seUnavailableDrafts','seClearUnavailableDrafts','seMutate','sePersist'].map(extract).join('\n'),c);
  return {c,s,server,calls,loseResponse(){lost=true;}};
 }
 test('red dates leave the exact batting-order place blank and retain the other day and unanswered players',()=>{
@@ -45,4 +45,13 @@ test('an uncertain response keeps the original save request for retry and does n
 });
 test('a newer saved team is never overwritten by the automatic vacancy change',async()=>{
  const h=harness();h.server[1].revision++;h.server[1].slots[5].d1='new-choice';assert.equal(await h.c.seClearUnavailableDrafts(),false);assert.match(h.s.notice,/team changed/i);assert.equal(h.server[0].slots[3].d1,'p','Whole batch rejected');assert.equal(h.server[1].slots[5].d1,'new-choice');assert.equal(h.s.data.fixtures[0].slots[3].d1,'p');
+});
+
+test('existing empty excess rows are removed once without disturbing player order or Day 2-only rows',()=>{
+ const h=harness(),f=fixture('Full',[day,next]);f.slots=Array.from({length:11},(_,i)=>({d1:'other-'+i,d2:'other-'+i}));f.slots.splice(3,0,{d1:null,d2:null});const before=plain(f);
+ const result=h.c.seUnavailableDrafts([f],h.s.data);assert.equal(result.length,1);assert.equal(result[0].slots.length,11);assert.deepEqual(plain(result[0].slots),before.slots.filter(slot=>slot.d1||slot.d2));assert.deepEqual(plain(f),before);
+ assert.equal(h.c.seUnavailableDrafts(result,h.s.data).length,0,'No repeated save after compaction');
+ f.slots[3].d2='day-two-only';assert.equal(h.c.seUnavailableDrafts([f],h.s.data).length,0,'A Day 2-only row is occupied');
+ f.slots[3].d2=null;f.published={details:plain(f.details),slots:plain(f.slots)};assert.equal(h.c.seUnavailableDrafts([f],h.s.data).length,0,'Locked publications are not compacted');
+ f.published=null;f.no_play='bye';assert.equal(h.c.seUnavailableDrafts([f],h.s.data).length,0,'No-play fixtures stay untouched');
 });

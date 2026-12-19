@@ -25,7 +25,7 @@ const app=document.getElementById('app');
 const appActionFeedback=createActionFeedback({document});
 const readCoaching=createCoachingReader({rpc:(name,args)=>supabase.rpc(name,args),scope:()=>[session?.user?.id,club?.id]});
 const legacyAppSession=isLegacyOrigin(location.href)&&new URLSearchParams(location.search).get('legacy')==='1';
-const APP_UI_VERSION='0.8.62.370';
+const APP_UI_VERSION='0.8.62.371';
 
 // BEGIN SHARED HEADING STYLES V89
 const appHeadingStyle=document.createElement('style');
@@ -18504,28 +18504,32 @@ function seAvailabilityPool(data,teams,source,chosen,history){
  const played=new Set((history?.teams||[]).filter(t=>t.grade_id?ids.has(t.grade_id):names.has(seAvailabilityTeamKey(t.grade))).flatMap(t=>t.player_ids));
  return data.roster.filter(p=>p.active&&(source==='all'||source==='usual'&&seUsualGrades(p).some(grade=>names.has(seAvailabilityTeamKey(grade)))||source==='played'&&played.has(p.id))).sort((a,b)=>a.name.localeCompare(b.name));
 }
-function seAvailabilityMatchHint(data,date,teams=null){
+function seAvailabilityMatchPairs(data,date,teams=null){
  const ids=teams?new Set(teams.map(t=>t.grade_id).filter(Boolean)):null,names=teams?new Set(teams.map(t=>seAvailabilityTeamKey(t.name))):null,pairs=new Map();
  for(const fixture of data.fixtures||[]){
-  const details=fixture.draft_visible===false?fixture.published?.details:fixture.details;if(!details||details.cancelled||fixture.published?.details?.cancelled)continue;
+  const details=fixture.draft_visible===false?fixture.published?.details:fixture.details;if(!details||details.cancelled||fixture.published?.details?.cancelled||fixture.no_play||details.no_play)continue;
   const days=[...new Set((details.days||[]).map(day=>day.date).filter(Boolean))].sort();if(days.length!==2||!days.includes(date))continue;
   if(teams&&!ids.has(details.grade_group_id)&&!names.has(seAvailabilityTeamKey(details.grade)))continue;
   const key=days.join('|');if(!pairs.has(key))pairs.set(key,{days,teams:new Set()});pairs.get(key).teams.add(details.grade);
  }
- if(!pairs.size)return '';
- return '<strong>Two-day match — check both dates</strong> '+[...pairs.values()].map(pair=>seEsc([...pair.teams].join(', '))+': '+pair.days.map(day=>seEsc(seAvailabilityDateLabel(day))).join(' & ')).join('; ')+'. Each playing day needs its own availability.';
+ return [...pairs.values()];
+}
+function seAvailabilityMatchHint(data,date,teams=null){
+ const pairs=seAvailabilityMatchPairs(data,date,teams);if(!pairs.length)return '';
+ return '<strong>Two-day match — check both dates</strong> '+pairs.map(pair=>seEsc([...pair.teams].join(', '))+': '+pair.days.map(day=>seEsc(seAvailabilityDateLabel(day))).join(' & ')).join('; ')+'. Each playing day needs its own availability.';
 }
 function seAvailabilityDateSetup(){
  const s=ensureSelections(),d=s.data;if(!seCanSetup(d))return;
  const players=d.roster.filter(p=>p.active).sort((a,b)=>a.name.localeCompare(b.name)),teams=seAvailabilityTeams(d);
- let date=s.bulkAvailabilityDate||s.date||seAvailabilitySetupDate(s),savedExceptions=new Set(),beforeReset=[],source='all',mode='group',history=null,loading=false,historyError=false;
+ let date=s.bulkAvailabilityDate||s.date||seAvailabilitySetupDate(s),matchKey='',savedExceptions=new Set(),beforeReset=[],source='all',mode='group',history=null,loading=false,historyError=false;
  const chosen=new Set(),individual=new Set();
- document.getElementById('seContent').innerHTML=`<form id="seAvailabilityDateForm" class="se-card se-drawer"><h2>Set availability for a date</h2><div class="se-form-grid"><label>Date<input id="seBulkDate" type="date" required value="${date}"></label><label>Players<select id="seBulkSource"><option value="all">All active players</option><option value="usual">Usual team</option><option value="played">Played this grade</option></select></label></div><div id="seBulkTeams" class="se-bulk-teams" role="group" aria-label="Choose teams" hidden>${teams.map(t=>`<label class="se-check"><input type="checkbox" name="team" value="${seEsc(t.id)}">${seEsc(t.name)}</label>`).join('')}</div><p id="seBulkMatchHint" class="se-match-availability-hint" role="status" aria-live="polite" hidden></p><p id="seBulkHistoryNote" class="se-form-note" hidden>From completed scorecards and past published teams.</p><p id="seBulkHistoryStatus" role="status" aria-live="polite" hidden></p><button type="button" class="btn ghost" id="seBulkHistoryRetry" hidden>Try loading players again</button><div id="seBulkSaved"></div><label>Set availability<select id="seBulkMode"><option value="group">Everyone available, except…</option><option value="individual">Choose individual players</option></select></label><p id="seBulkInstruction" class="se-form-note"></p><div class="se-bulk-search"><label>Find players<input id="seBulkSearch" type="search" placeholder="Start typing a name…"></label><p id="seBulkCount" class="se-muted" role="status" aria-live="polite"></p></div><label class="se-check" id="seBulkSelectAllRow" hidden><input id="seBulkSelectAll" type="checkbox">Select all shown</label><div class="se-bulk-players" role="group" aria-label="Players unavailable on this date">${players.map(p=>`<label class="se-check" data-se-bulk-name="${seEsc(p.name.toLowerCase())}" data-se-bulk-id="${p.id}"><input type="checkbox" name="unavailable" value="${p.id}"><span>${seEsc(p.name)}<small data-se-bulk-status>${seEsc(p.grade||'')}</small></span></label>`).join('')}<p id="seBulkEmpty" class="se-muted" hidden></p></div><label class="se-check" id="seBulkResetRow"><input id="seResetUnavailable" type="checkbox">Clear saved unavailability for this group and date</label><p id="seResetUnavailableNote" class="se-form-note" hidden>Tick anyone who should still be unavailable.</p><div class="se-actions se-editor-actions"><button class="btn" id="seSaveDate" type="submit">Save availability</button><button class="btn ghost" type="button" id="seDateCancel">Back</button></div></form>`;
+ document.getElementById('seContent').innerHTML=`<form id="seAvailabilityDateForm" class="se-card se-drawer"><h2>Set availability for a date or match</h2><div class="se-form-grid"><label>Date<input id="seBulkDate" type="date" required value="${date}"></label><label>Players<select id="seBulkSource"><option value="all">All active players</option><option value="usual">Usual team</option><option value="played">Played this grade</option></select></label></div><label id="seBulkDaysRow" hidden>Apply to<select id="seBulkDays" aria-label="Availability dates"></select></label><div id="seBulkTeams" class="se-bulk-teams" role="group" aria-label="Choose teams" hidden>${teams.map(t=>`<label class="se-check"><input type="checkbox" name="team" value="${seEsc(t.id)}">${seEsc(t.name)}</label>`).join('')}</div><p id="seBulkMatchHint" class="se-match-availability-hint" role="status" aria-live="polite" hidden></p><p id="seBulkHistoryNote" class="se-form-note" hidden>From completed scorecards and past published teams.</p><p id="seBulkHistoryStatus" role="status" aria-live="polite" hidden></p><button type="button" class="btn ghost" id="seBulkHistoryRetry" hidden>Try loading players again</button><div id="seBulkSaved"></div><label>Set availability<select id="seBulkMode"><option value="group">Everyone available, except…</option><option value="individual">Choose individual players</option></select></label><p id="seBulkInstruction" class="se-form-note"></p><div class="se-bulk-search"><label>Find players<input id="seBulkSearch" type="search" placeholder="Start typing a name…"></label><p id="seBulkCount" class="se-muted" role="status" aria-live="polite"></p></div><label class="se-check" id="seBulkSelectAllRow" hidden><input id="seBulkSelectAll" type="checkbox">Select all shown</label><div class="se-bulk-players" role="group" aria-label="Players unavailable on this date">${players.map(p=>`<label class="se-check" data-se-bulk-name="${seEsc(p.name.toLowerCase())}" data-se-bulk-id="${p.id}"><input type="checkbox" name="unavailable" value="${p.id}"><span>${seEsc(p.name)}<small data-se-bulk-status>${seEsc(p.grade||'')}</small></span></label>`).join('')}<p id="seBulkEmpty" class="se-muted" hidden></p></div><label class="se-check" id="seBulkResetRow"><input id="seResetUnavailable" type="checkbox"><span id="seBulkResetLabel">Clear saved unavailability for this group and date</span></label><p id="seResetUnavailableNote" class="se-form-note" hidden>Tick anyone who should still be unavailable.</p><div class="se-actions se-editor-actions"><button class="btn" id="seSaveDate" type="submit">Save availability</button><button class="btn ghost" type="button" id="seDateCancel">Back</button></div></form>`;
  const form=document.getElementById('seAvailabilityDateForm'),input=document.getElementById('seBulkDate'),reset=document.getElementById('seResetUnavailable'),save=document.getElementById('seSaveDate'),boxes=[...form.querySelectorAll('[name="unavailable"]')],all=document.getElementById('seBulkSelectAll'),byId=new Map(players.map(p=>[p.id,p]));
+ const playingDates=()=>matchKey?matchKey.split('|'):[date],matchPairs=()=>seAvailabilityMatchPairs(d,date,source==='all'?null:teams.filter(team=>chosen.has(team.id)));
  const current=()=>seAvailabilityPool(d,teams,source,chosen,history),selected=()=>boxes.filter(b=>b.checked).map(b=>b.value),visible=()=>boxes.filter(b=>!b.closest('[data-se-bulk-id]').hidden);
  const changed=()=>{
   const pool=current(),ids=new Set(pool.map(p=>p.id)),checked=selected().filter(id=>ids.has(id)),exceptions=[...savedExceptions].filter(id=>ids.has(id));
-  const saved=(d.availability_dates||[]).some(x=>x.date===date),unset=pool.some(p=>!(p.availability?.available_dates||[]).includes(date)&&!(p.availability?.unavailable_dates||[]).includes(date));
+  const saved=playingDates().every(day=>(d.availability_dates||[]).some(x=>x.date===day)),unset=pool.some(p=>playingDates().some(day=>!(p.availability?.available_dates||[]).includes(day)&&!(p.availability?.unavailable_dates||[]).includes(day)));
   s.formDirty=mode==='individual'?checked.length>0:reset.checked||checked.length!==exceptions.length||checked.some(id=>!savedExceptions.has(id));
   save.disabled=source==='played'&&(loading||historyError)||!pool.length||!date||(mode==='individual'?!checked.length:saved&&!unset&&!s.formDirty);
   save.textContent=mode==='individual'?'Mark selected available':save.disabled&&saved&&!s.formDirty&&pool.length&&!loading&&!historyError?'Saved':'Save availability';
@@ -18535,18 +18539,22 @@ function seAvailabilityDateSetup(){
  const paint=()=>{
   const pool=new Set(current().map(p=>p.id)),words=document.getElementById('seBulkSearch').value.toLowerCase().trim().split(/\s+/).filter(Boolean);let shown=0;
   for(const b of boxes){const row=b.closest('[data-se-bulk-id]'),p=byId.get(b.value);row.hidden=!pool.has(b.value)||!words.every(word=>row.dataset.seBulkName.includes(word));if(!row.hidden)shown++;
-   row.querySelector('[data-se-bulk-status]').textContent=[p.grade,(p.availability?.unavailable_dates||[]).includes(date)?'Unavailable':(p.availability?.available_dates||[]).includes(date)?'Available':'Not set'].filter(Boolean).join(' · ');
+   row.querySelector('[data-se-bulk-status]').textContent=[p.grade,...playingDates().map(day=>(matchKey?seAvailabilityDateLabel(day)+': ':'')+((p.availability?.unavailable_dates||[]).includes(day)?'Unavailable':(p.availability?.available_dates||[]).includes(day)?'Available':'Not set'))].filter(Boolean).join(' · ');
   }
   if(source==='played'&&loading){const status=document.getElementById('seBulkHistoryStatus');status.hidden=false;status.textContent='Loading players from past teams…';}
   document.getElementById('seBulkTeams').hidden=source==='all';document.getElementById('seBulkHistoryNote').hidden=source!=='played';
-  const hint=document.getElementById('seBulkMatchHint');hint.innerHTML=seAvailabilityMatchHint(d,date,source==='all'?null:teams.filter(team=>chosen.has(team.id)));hint.hidden=!hint.innerHTML;
+  const pairs=matchPairs(),daysControl=document.getElementById('seBulkDays');document.getElementById('seBulkDaysRow').hidden=!pairs.length;
+  daysControl.innerHTML=`<option value="">This date only · ${seAvailabilityDateLabel(date)}</option>`+pairs.map(pair=>`<option value="${seEsc(pair.days.join('|'))}">Both match days · ${pair.days.map(seAvailabilityDateLabel).join(' & ')}${pairs.length>1?' · '+seEsc([...pair.teams].join(', ')):''}</option>`).join('');daysControl.value=matchKey;
+  const hint=document.getElementById('seBulkMatchHint');hint.innerHTML=matchKey?'After saving, adjust either date separately for players available for one week.':seAvailabilityMatchHint(d,date,source==='all'?null:teams.filter(team=>chosen.has(team.id)));hint.hidden=!hint.innerHTML;
   document.getElementById('seBulkSelectAllRow').hidden=mode!=='individual';document.getElementById('seBulkResetRow').hidden=mode!=='group';
   document.getElementById('seResetUnavailableNote').hidden=mode!=='group'||!reset.checked;
-  form.querySelector('.se-bulk-players').setAttribute('aria-label',mode==='group'?'Players unavailable on this date':'Players to mark available');
-  document.getElementById('seBulkInstruction').textContent=mode==='group'?'Everyone in this group will be available. Tick anyone unavailable; saved unavailability is kept.':'Tick players to mark available. Everyone else keeps their saved availability.';
+  form.querySelector('.se-bulk-players').setAttribute('aria-label',mode==='group'?(matchKey?'Players unavailable on both match days':'Players unavailable on this date'):'Players to mark available');
+  document.getElementById('seBulkResetLabel').textContent='Clear saved unavailability for this group and '+(matchKey?'both dates':'date');
+  document.getElementById('seBulkInstruction').textContent=mode==='group'?(matchKey?'Everyone in this group will be available for both days. Tick anyone unavailable for both; saved day-by-day exceptions are kept.':'Everyone in this group will be available. Tick anyone unavailable; saved unavailability is kept.'):(matchKey?'Tick players to mark available for both days. Everyone else keeps their saved availability.':'Tick players to mark available. Everyone else keeps their saved availability.');
   const empty=document.getElementById('seBulkEmpty');empty.hidden=shown>0||source==='played'&&(loading||historyError);empty.textContent=source!=='all'&&!chosen.size?'Choose one or more teams above.':pool.size?'No matching players. Try another name.':'No players found for these teams.';changed();
  };
- const loadDate=()=>{s.bulkAvailabilityDate=date;savedExceptions=new Set(players.filter(p=>(p.availability?.unavailable_dates||[]).includes(date)).map(p=>p.id));individual.clear();boxes.forEach(b=>b.checked=mode==='group'&&savedExceptions.has(b.value));reset.checked=false;beforeReset=[];document.getElementById('seBulkSaved').innerHTML=seAvailabilitySavedNotice(s,date);paint();};
+ const loadDate=()=>{s.bulkAvailabilityDate=date;savedExceptions=new Set(players.filter(p=>playingDates().every(day=>(p.availability?.unavailable_dates||[]).includes(day))).map(p=>p.id));individual.clear();boxes.forEach(b=>b.checked=mode==='group'&&savedExceptions.has(b.value));reset.checked=false;beforeReset=[];document.getElementById('seBulkSaved').innerHTML=playingDates().map(day=>seAvailabilitySavedNotice(s,day)).join('');paint();};
+ const scopeChanged=()=>{if(matchKey&&!matchPairs().some(pair=>pair.days.join('|')===matchKey)){matchKey='';loadDate();}else paint();};
  const loadHistory=async()=>{
   if(history||loading)return;loading=true;historyError=false;const status=document.getElementById('seBulkHistoryStatus'),retry=document.getElementById('seBulkHistoryRetry');status.hidden=false;status.textContent='Loading players from past teams…';retry.hidden=true;paint();
   try{const result=await seRPC('availability_candidates');if(!form.isConnected||ensureSelections()!==s)return;history=result;status.hidden=true;}
@@ -18554,20 +18562,21 @@ function seAvailabilityDateSetup(){
   finally{loading=false;if(form.isConnected&&ensureSelections()===s){if(source!=='played'){historyError=false;status.hidden=true;retry.hidden=true;}paint();}}
  };
  form.oninput=e=>{if(e.target.name==='unavailable'){if(mode==='individual'){if(e.target.checked)individual.add(e.target.value);else individual.delete(e.target.value);}changed();}};
- document.getElementById('seBulkSource').onchange=e=>{source=e.target.value;historyError=false;document.getElementById('seBulkHistoryStatus').hidden=true;document.getElementById('seBulkHistoryRetry').hidden=true;paint();if(source==='played')loadHistory();};
- form.querySelectorAll('[name="team"]').forEach(b=>b.onchange=()=>{if(b.checked)chosen.add(b.value);else chosen.delete(b.value);paint();});
+ document.getElementById('seBulkSource').onchange=e=>{if(matchKey&&!confirmLeaveSelections()){e.target.value=source;return;}source=e.target.value;historyError=false;document.getElementById('seBulkHistoryStatus').hidden=true;document.getElementById('seBulkHistoryRetry').hidden=true;scopeChanged();if(source==='played')loadHistory();};
+ form.querySelectorAll('[name="team"]').forEach(b=>b.onchange=()=>{if(matchKey&&!confirmLeaveSelections()){b.checked=chosen.has(b.value);return;}if(b.checked)chosen.add(b.value);else chosen.delete(b.value);scopeChanged();});
+ document.getElementById('seBulkDays').onchange=e=>{if(!confirmLeaveSelections()){e.target.value=matchKey;return;}matchKey=matchPairs().some(pair=>pair.days.join('|')===e.target.value)?e.target.value:'';loadDate();};
  document.getElementById('seBulkMode').onchange=e=>{
   if(!confirmLeaveSelections()){e.target.value=mode;return;}mode=e.target.value;reset.checked=false;beforeReset=[];boxes.forEach(b=>b.checked=mode==='group'?savedExceptions.has(b.value):individual.has(b.value));paint();
  };
  all.onchange=()=>{visible().forEach(b=>{b.checked=all.checked;if(b.checked)individual.add(b.value);else individual.delete(b.value);});changed();};
  reset.onchange=()=>{const ids=new Set(current().map(p=>p.id));if(reset.checked){beforeReset=selected();boxes.filter(b=>ids.has(b.value)).forEach(b=>b.checked=false);}else boxes.filter(b=>ids.has(b.value)).forEach(b=>b.checked=beforeReset.includes(b.value));paint();};
- input.onchange=()=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(input.value)||!confirmLeaveSelections()){input.value=date;return;}date=input.value;loadDate();};
+ input.onchange=()=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(input.value)||!confirmLeaveSelections()){input.value=date;return;}date=input.value;matchKey='';loadDate();};
  document.getElementById('seBulkSearch').oninput=paint;document.getElementById('seBulkHistoryRetry').onclick=loadHistory;
  document.getElementById('seDateCancel').onclick=()=>{if(confirmLeaveSelections())drawSelections();};
  form.onsubmit=async e=>{e.preventDefault();if(save.disabled||input.value!==date||!date)return;
   const pool=current(),ids=new Set(pool.map(p=>p.id)),checked=selected().filter(id=>ids.has(id)),scope=mode==='individual'?pool.filter(p=>checked.includes(p.id)):pool;
   const unavailable=mode==='group'?checked:[],available=mode==='individual'?checked:[...savedExceptions].filter(id=>ids.has(id)&&!unavailable.includes(id));s.actionButton=save;
-  if(await seMutate('availability_batch',{date,make_all_available:true,...(source!=='all'||mode==='individual'?{scope_ids:scope.map(p=>p.id)}:{}),reset_unavailable:mode==='group'&&reset.checked,roster_revision:d.roster_revision,revisions:Object.fromEntries(scope.map(p=>[p.id,p.availability?.revision||0])),unavailable_ids:unavailable,available_ids:available}))seNotice('Availability saved for '+seAvailabilityDateLabel(date)+'.',{quiet:true});
+  const days=playingDates();if(await seMutate('availability_batch',{date,...(matchKey?{dates:days}:{}),make_all_available:true,...(source!=='all'||mode==='individual'?{scope_ids:scope.map(p=>p.id)}:{}),reset_unavailable:mode==='group'&&reset.checked,roster_revision:d.roster_revision,revisions:Object.fromEntries(scope.map(p=>[p.id,p.availability?.revision||0])),unavailable_ids:unavailable,available_ids:available}))seNotice('Availability saved for '+days.map(seAvailabilityDateLabel).join(' & ')+'.',{quiet:true});
  };loadDate();const heading=form.querySelector('h2');heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});form.scrollIntoView?.({block:'start'});
 }
 function seAvailableUnselected(){queueMicrotask(()=>{recordSelectionNavigation();bindSelectionBackButtons();});
@@ -19481,9 +19490,10 @@ function drawSelections(){selectionState?.cancelOrder?.();if(currentTab!=='teams
 function seUnavailableDrafts(fixtures,data,now=new Date()){
  const today=now.toLocaleDateString('en-CA',{timeZone:data.access.timezone||'Australia/Sydney'}),roster=new Map(data.roster.map(p=>[p.id,p]));
  return fixtures.flatMap(f=>{
-  if(f.can_edit===false||f.details.cancelled||seFixtureLocked(f,now))return [];
+  if(f.can_edit===false||f.no_play||f.details.cancelled||seFixtureLocked(f,now))return [];
   let changed=false;const copy=structuredClone(f);
   copy.details.days.forEach((day,i)=>{if(day.date<today)return;const key='d'+(i+1);for(const slot of copy.slots){if(slot[key]&&seDayStatus(roster.get(slot[key]),day)==='unavailable'){slot[key]=null;changed=true;}}});
+  if(copy.slots.length>11){const trimmed=seTrimSlots(copy.slots);if(trimmed.length!==copy.slots.length){copy.slots=trimmed;changed=true;}}
   if(!changed)return [];
   for(const slot of copy.slots)if(slot.rep_player_id&&!([slot.d1,slot.d2].includes(slot.rep_player_id))){delete slot.rep_player_id;delete slot.rep_absent_date;}
   if(copy.details.format==='long_form'&&copy.details.days.length===2&&copy.slots.some(slot=>slot.d1!==slot.d2))copy.details.brackets=true;
@@ -19601,7 +19611,8 @@ function seTrimSlots(slots){
  while(rows.length<11)rows.push({d1:null,d2:null});return rows;
 }
 function seOverflow(f){return f.details.cancelled?[]:f.details.days.map((_,i)=>{const count=f.slots.filter(slot=>slot['d'+(i+1)]).length;return {day:i+1,count,extra:count-seTeamPlayerLimit(f)};}).filter(day=>day.extra>0);}
-function seOverflowText(f){if(f.details.cancelled)return '';const limit=seTeamPlayerLimit(f),confirmed=f.published&&!seDraftChanged(f);return seOverflow(f).filter(day=>!(day.count===12&&f.slots.length===12&&confirmed)).map(day=>`${f.details.days.length>1?'Day '+day.day+': ':''}${day.count===12&&f.slots.length===12?'12 players — Head of Selections confirmation required when publishing':`${day.count}/${limit} — move or clear ${day.extra} player${day.extra===1?'':'s'}`}`).join(' · ')||(f.slots.length>limit&&!seOverflow(f).length?'More than '+limit+' slots — arrange or clear the extra slots':'');}
+function seOccupiedSlotCount(f){return f.slots.filter(slot=>slot.d1||slot.d2).length;}
+function seOverflowText(f){if(f.details.cancelled)return '';const limit=seTeamPlayerLimit(f),occupied=seOccupiedSlotCount(f),overflow=seOverflow(f),confirmed=f.published&&!seDraftChanged(f);return overflow.filter(day=>!(day.count===12&&occupied===12&&confirmed)).map(day=>`${f.details.days.length>1?'Day '+day.day+': ':''}${day.count===12&&occupied===12?'12 players — Head of Selections confirmation required when publishing':`${day.count}/${limit} — move or clear ${day.extra} player${day.extra===1?'':'s'}`}`).join(' · ')||(occupied>limit&&!overflow.length?'More than '+limit+' slots — arrange or clear the extra slots':'');}
 function seTransferProblem(source,target,index,data){
  if(!source||!target||!source.slots[index]||!source.details.days.some((_,i)=>source.slots[index]['d'+(i+1)]))return 'Choose a selected player.';
  if(source.can_edit===false||target.can_edit===false)return 'Edit access to both teams is required.';
@@ -19933,7 +19944,7 @@ async function sePasteUnavailability(){
 function seAvailability(playerId=null){if(typeof clubWeek!=='undefined')queueMicrotask(()=>clubWeek.mount());
  const s=ensureSelections(),d=s.data,viewAll=seCanSetup(d)||d.can_view_club_availability&&!d.captain&&membership?.permission_role!=='captain',players=d.roster.filter(p=>p.active).sort((a,b)=>a.name.localeCompare(b.name)),host=document.getElementById('seContent');
  const selected=playerId??s.availabilityPlayerId,p=viewAll?players.find(p=>p.id===selected):players.find(p=>p.user_id===session.user.id);
- const dateSetup=seCanSetup(d)&&players.length?seAvailabilitySavedNotice(s,seAvailabilitySetupDate(s))+'<div class="se-actions"><button type="button" class="btn" id="seSetAvailabilityDate">Set availability for a date</button><button type="button" class="btn ghost" id="sePasteUnavailable">Paste unavailable players</button></div>':'';
+ const dateSetup=seCanSetup(d)&&players.length?seAvailabilitySavedNotice(s,seAvailabilitySetupDate(s))+'<div class="se-actions"><button type="button" class="btn" id="seSetAvailabilityDate">Set availability for a date or match</button><button type="button" class="btn ghost" id="sePasteUnavailable">Paste unavailable players</button></div>':'';
  const chooser=value=>`<div class="se-availability-player"><label for="seAvailabilityPlayer">Find a player</label><input id="seAvailabilityPlayer" type="search" role="combobox" aria-label="Find a player" aria-autocomplete="list" aria-expanded="false" aria-controls="seAvailabilityMatches" autocomplete="off" spellcheck="false" placeholder="Start typing a name…" value="${seEsc(players.find(x=>x.id===value)?.name||'')}"><div class="se-availability-suggestions" hidden><div id="seAvailabilityMatches" role="listbox" aria-label="Matching players"></div><p id="seAvailabilityMatchCount" class="se-muted" role="status" aria-live="polite"></p></div></div>`;
  const bindChooser=()=>{
   const input=document.getElementById('seAvailabilityPlayer');if(!input)return;

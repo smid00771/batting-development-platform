@@ -1,9 +1,9 @@
 {
-  "appVersion": "0.8.62.370",
+  "appVersion": "0.8.62.371",
   "sources": {
     "action-feedback.js": "ac05754280949d1a30a92a8937e40309104998e9c323d7cc2031bd6feb66d1bc",
     "app-design.css": "c38e5a8330c741889c6e6dcaeed3033e968ea9b57acdc9381d6e65b6d7a737ad",
-    "app.js": "0b6ae0695415c12d736d67540702303f06df12fc6de8b1f585a63408dd23d66f",
+    "app.js": "78c4fb2885c9d4f1926380d79651e2037572c823bfa8b760e3932e4ef3986eb2",
     "assist-loader.js": "55930bda95399b5ad13b6852302d0ad54f1e038d3923f45aff314876aa3d133f",
     "assist-routing.js": "002d29154788cfce75411a66fd6ad4806cf9583f47a4b3afc3936b782142284a",
     "availability-fixtures.js": "895dc2ebc24e3c5085033ff384876895d8cf0688aa84400481a38613672c13a3",
@@ -15,7 +15,7 @@
     "deferred-feature.js": "ab3d69675c974b10b5cbea9fcdecb9500306d0fc6d827ed06e35ed1c26c4780f",
     "Demo/current-fixtures.js": "f14e88ede3c3db33f15eb198fcbebf8206ade4787826ad4f876a6c81c64cfae7",
     "Demo/demo.css": "e8692b88ac16b44b09c26ecfea033e1f5e66e0efeedd80efe604d6819ba00c6c",
-    "Demo/fixtures.js": "24e020e4967af16445628909293db0d60c1ebf0c428363e463a3e968d8f6f986",
+    "Demo/fixtures.js": "d0e78609930af3f4a79f2bf2dcc50b29a2c8d0a7156b11c493259c71d68b1c5a",
     "Demo/isolation.js": "ae711c7b1eff101ab5cc822caa67905ca3edcf27442cdf3e5e2f198666b3fa96",
     "Demo/journeys.js": "93843cc1379f57d45d7f94db82c963fe8ba8111309ce9cf824f1498445d5f954",
     "Demo/template.html": "57df21c9dce29c9b12d38197a61487cf38c583ab6370ba7f4a9a03e517f76aff",
