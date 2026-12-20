@@ -13,4 +13,8 @@ Validation:
 - City’s existing settings were updated from revision 1 to 2 under the same settings lock and an exact revision/content check. Format settings and NDCA override were retained; no fixture, scorecard, selection or player data was changed.
 - Security advisor review found no warnings against the changed stats function. The existing private stats tables retain their intentional [RLS without direct-access policies](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy); authenticated direct table access is denied in the tests. Function grants were asserted unchanged. Existing unrelated executable-definer and password-protection notices remain outside this preference change.
 
-Live app verification will be recorded after deployment.
+Live app verification:
+
+- App commit `b4bd76a2958faa42ea56e31a913afa73801a9a45` deployed successfully in [Pages run 50603360766](https://github.com/smid00771/batting-development-platform/actions/runs/50603360766).
+- Checked the actual delivered fictional demo on desktop and at 390px. Saved the new default through Stats setup, selected 2nd Grade, confirmed refresh retains that choice, then closed and reopened stats: All senior grades — totals was selected again with Competition. The phone setup control and individual grade menu remain usable.
+- City’s production setting was verified separately in the database. Browser checks used fictional demo records only.
