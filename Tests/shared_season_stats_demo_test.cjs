@@ -79,3 +79,27 @@ test('season-date edits block navigation and Back/Forward retains stats filters'
   assert.equal(h.document.querySelector('[data-stats-mode="bowling"]').getAttribute('aria-pressed'),'true');
  }finally{h.close();}
 });
+
+test('delivered demo senior totals keep grade scope through batting, bowling, refresh and browser history',async()=>{
+ const h=await openDemo({product:'select',role:'admin',journey:'selections'},{traceRpc:true});
+ try{
+  trackStats(h);await h.click('#seSeasonStats');
+  await h.choose('[data-stats-filter="grade"]','senior_totals');
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').selectedOptions[0].textContent,'All senior grades — totals');
+  assert.match(h.document.querySelector('.ss-head-figures').textContent,/^Runs ↓/);
+  assert.ok(h.document.querySelectorAll('.ss-row').length>0);
+  const grades=[...h.document.querySelectorAll('.ss-grade-totals dt')].map(x=>x.textContent);
+  assert.ok(grades.every(x=>['1st Grade','2nd Grade','3rd Grade','4th Grade'].includes(x)));
+  assert.equal(h.document.querySelector('.ss-row [data-evidence-open]'),null);
+  await h.click('[data-stats-mode="bowling"]');assert.match(h.document.querySelector('.ss-head-figures').textContent,/^Wickets ↓/);
+  assert.equal(statsCalls(h).length,1);await h.click('[data-stats-refresh]');assert.equal(statsCalls(h).length,2);
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'senior_totals');
+  const marker=h.window.history.state.clubBattingNavigation;
+  await h.click('[data-stats-close]');
+  h.window.history.go(marker.index-h.window.history.state.clubBattingNavigation.index);await new Promise(resolve=>setTimeout(resolve,70));await h.settle();
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'senior_totals');assert.equal(h.document.querySelector('[data-stats-mode="bowling"]').getAttribute('aria-pressed'),'true');
+  await h.choose('[data-stats-filter="format"]','t20');assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'senior_totals');
+  assert.equal(h.document.querySelector('[data-stats-filter="format"]').value,'t20');
+  assert.deepEqual(h.errors.map(e=>e.message),[]);
+ }finally{h.close();}
+});

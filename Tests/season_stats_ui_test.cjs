@@ -412,3 +412,35 @@ test('mixed policies compare published and all-season lineups only within the sa
  change(h,'[data-stats-team=firstTeam]','team-1-lo');assert.equal(h.s.state.secondTeam,'team-2-lo');assert.match(h.host.querySelector('[role=table]').textContent,/Alex Rowan10 average20 runs · 2 inns/);
  change(h,'[data-stats-date]','season');assert.match(h.host.querySelector('[role=table]').textContent,/Alex Rowan10 average20 runs · 2 inns/);assert.equal(h.calls.length,1);
 });
+
+test('senior totals show one player across grades, rank by runs and preserve grade breakdown and navigation',async()=>{
+ const {selectionEvidenceFixture}=await import('./fixtures/selection_evidence_fixture.mjs'),f=selectionEvidenceFixture();
+ f.context.identities.find(p=>p.source_id==='source-g2p0').roster_id=f.roster[0].id;
+ const opened=[],h=await harness(f.context,{teams:f.teams,roster:f.roster},{canOpenPlayer:()=>true,openPlayer:(s,id)=>opened.push(id)});
+ const ordinary=h.host.querySelectorAll('.ss-row').length;
+ change(h,'[data-stats-filter=grade]','senior_totals');
+ assert.equal(h.s.state.grade,'senior_totals');assert.match(h.host.querySelector('.ss-caption').textContent,/1st–4th Grade totals/);
+ assert.equal(h.host.querySelectorAll('.ss-row').length,ordinary-1);assert.match(h.host.querySelector('.ss-head-figures').textContent,/^Runs ↓/);
+ const rows=[...h.host.querySelectorAll('.ss-row')],runs=rows.map(row=>Number(row.querySelector('summary [data-stat=runs] strong').textContent));
+ assert.deepEqual(runs,[...runs].sort((a,b)=>b-a));assert.ok(rows.every(row=>row.querySelector('summary .ss-primary').dataset.stat==='runs'));
+ const buttons=h.host.querySelectorAll(`[data-stats-open-player="${f.roster[0].id}"]`);assert.equal(buttons.length,1);
+ const combined=buttons[0].closest('.ss-row');assert.equal(combined.querySelector('summary [data-stat=runs] strong').textContent,'192');
+ assert.match(combined.querySelector('.ss-grade-totals').textContent,/1st Grade40 runs/);assert.match(combined.querySelector('.ss-grade-totals').textContent,/2nd Grade152 runs/);
+ assert.equal(combined.querySelectorAll('.ss-match').length,8);assert.match(combined.querySelector('.ss-match').textContent,/Grade/);assert.equal(combined.querySelector('[data-evidence-open]'),null);
+ buttons[0].click();assert.deepEqual(opened,[f.roster[0].id]);assert.equal(combined.open,false);
+ h.input('[data-stats-search]',f.roster[0].name);assert.equal(h.host.querySelectorAll('.ss-row').length,1);
+ h.click('[data-stats-mode=bowling]');assert.equal(h.s.state.grade,'senior_totals');assert.match(h.host.querySelector('.ss-empty').textContent,/No matching players/);
+ h.input('[data-stats-search]','');assert.match(h.host.querySelector('.ss-head-figures').textContent,/^Wickets ↓/);assert.match(h.host.querySelector('.ss-grade-totals').textContent,/wickets/);
+ assert.equal(h.calls.length,1,'Changing scope, mode and search uses only the loaded scorecards');
+ h.click('[data-stats-refresh]');await tick();assert.equal(h.s.state.grade,'senior_totals');
+ h.panel.mount(h.host,{...h.options,state:{...h.s.state}});assert.equal(h.host.querySelector('[data-stats-filter=grade]').value,'senior_totals');
+ h.input('[data-stats-search]','');h.click('[data-stats-compare]');assert.equal(h.s.state.grade,'');assert.ok(h.host.querySelector('.ss-compare'));
+ h.click('[data-stats-mode=batting]');assert.equal(h.host.querySelectorAll('.ss-row').length,ordinary);assert.match(h.host.querySelector('.ss-head-figures').textContent,/^Average ↓/);
+});
+
+test('senior option stays available for one grade and a saved empty scope without broadening figures',async()=>{
+ const c=data();c.fixtures=[{id:'f',grade:'1st Grade',format:'long_form',competition:'District',days:[{date:'2026-10-20'}]}];
+ const h=await harness(c);assert.ok(h.host.querySelector('[data-stats-filter=grade] option[value=senior_totals]'));
+ change(h,'[data-stats-filter=grade]','senior_totals');assert.match(h.host.querySelector('.ss-empty').textContent,/No completed scorecards for 1st–4th Grade/);
+ const absent=await harness(data(),{state:{grade:'senior_totals',format:'long_form'}});assert.equal(absent.s.state.grade,'senior_totals');assert.equal(absent.host.querySelector('[data-stats-filter=grade]').value,'senior_totals');
+});

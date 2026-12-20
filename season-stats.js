@@ -7,6 +7,10 @@ const number = value => Number.isInteger(value) && value >= 0;
 const dates = fixture => (fixture.days || []).map(day => typeof day === 'string' ? day : day.date).filter(Boolean).sort();
 const inSeason = (date, season) => !!date && date >= season.start && date <= season.end;
 const groupKey = (competition, grade) => JSON.stringify([String(competition || '').trim(), String(grade || '').trim()]);
+export const SENIOR_STATS_GRADE = 'senior_totals';
+// This explicit view covers first through fourth grade, not every team in a
+// senior selection group (which can also contain Development League teams).
+export const isSeniorStatsGrade = grade => /^(1st|first|2nd|second|3rd|third|4th|fourth)grade$/.test(key(grade));
 // "competition" is a stats view, never a stored fixture format.
 export const STATS_FORMATS = {competition:'Limited overs + long form', limited_overs:'Limited overs', t20:'T20', long_form:'Long form', unknown:'Format unknown'};
 export const statsFormat = value => ({limitedovers:'limited_overs',limitedover:'limited_overs',oneday:'limited_overs',
@@ -55,6 +59,39 @@ export function defaultStatsView(context = {}, preferredFormat, competition) {
 }
 export const statsOvers = balls => number(balls) ? `${Math.floor(balls / 6)}.${balls % 6}` : null;
 export const statsRate = (numerator, denominator, factor = 1) => number(numerator) && denominator > 0 ? numerator * factor / denominator : null;
+
+const finishStatsRow = row => ({...row,
+  average:row.batting_complete ? statsRate(row.runs,row.dismissals) : null,
+  strike_rate:row.batting_complete ? statsRate(row.runs,row.balls,100) : null,
+  bowling_average:row.bowling_complete && row.bowling_innings ? statsRate(row.conceded,row.wickets) : null,
+  bowling_strike_rate:row.bowling_complete && row.bowling_innings ? statsRate(row.bowling_balls,row.wickets) : null,
+  economy:row.bowling_complete && row.bowling_innings ? statsRate(row.conceded,row.bowling_balls,6) : null,
+  history:[...row.history].sort((a,b)=>b.date.localeCompare(a.date)||a.match_id.localeCompare(b.match_id))
+});
+
+function seniorGradeTotals(rows) {
+  const totals = new Map();
+  const fields = ['matches','innings','runs','not_outs','dismissals','balls','fours','sixes','fifties','hundreds','ducks','bowling_innings','wickets','conceded','bowling_balls','maidens','five_wickets'];
+  for (const row of rows) {
+    // Preserve association and format boundaries, including unclassified records.
+    const group = row.competition ? groupKey(row.competition,'All senior grades') : row.group;
+    const id = JSON.stringify([row.person_id,group,row.format,SENIOR_STATS_GRADE]);
+    let total = totals.get(id);
+    if (!total) {
+      total = {...row,id,group,grade:row.competition?'All senior grades':row.grade,senior_totals:true,grade_totals:[],history:[]};
+      totals.set(id,total);
+    } else {
+      for (const field of fields) total[field] = number(total[field]) && number(row[field]) ? total[field]+row[field] : null;
+      total.batting_complete &&= row.batting_complete;
+      total.bowling_complete &&= row.bowling_complete;
+      if (row.high_score && (!total.high_score || row.high_score.runs>total.high_score.runs || row.high_score.runs===total.high_score.runs && row.high_score.not_out)) total.high_score=row.high_score;
+      if (row.best_bowling && (!total.best_bowling || row.best_bowling.wickets>total.best_bowling.wickets || row.best_bowling.wickets===total.best_bowling.wickets && row.best_bowling.runs<total.best_bowling.runs)) total.best_bowling=row.best_bowling;
+    }
+    total.grade_totals.push(row);
+    total.history.push(...row.history.map(match=>({...match,grade:row.grade})));
+  }
+  return [...totals.values()].map(row=>finishStatsRow({...row,grade_totals:row.grade_totals.sort((a,b)=>a.grade.localeCompare(b.grade,undefined,{numeric:true}))}));
+}
 
 // Imported and older manual fixtures can omit the competition label. Prefer
 // their explicit PlayHQ season/grade link; one source grade can play several
@@ -143,12 +180,13 @@ export function compareSeasonGrades(summary, first, second, roster = []) {
 }
 
 export function buildSeasonStats(context = {}, filters = {}) {
+  const seniorTotals = filters.grade === SENIOR_STATS_GRADE;
   const season = context.season || {}, today = context.today || season.end;
   const fixtures = resolveSelectionStatsTeams(context.fixtures || [],season).filter(f => inSeason(dates(f)[0], season)).map(f => ({...f,format:statsFormat(f.format)}));
   const cards = latestStatsCards(context.cards), identities = new Map((context.identities || []).map(x => [x.source_id, x]));
   const rows = new Map(), issues = new Map(), groups = new Map(), formats = new Set(), matched = new Set();
   let included = 0, playing = 0;
-  const matchesFilters = (group, format) => (!filters.grade || filters.grade === group)
+  const matchesFilters = (group, format) => (seniorTotals ? isSeniorStatsGrade(JSON.parse(group)[1]) : !filters.grade || filters.grade === group)
     && (filters.competition == null || JSON.parse(group)[0] === filters.competition)
     && (!Array.isArray(filters.groups) || filters.groups.includes(group))
     && statsMatchesView(format, filters.format);
@@ -312,12 +350,6 @@ export function buildSeasonStats(context = {}, filters = {}) {
     if (matched.has(fixture.id) || fixture.cancelled || fixture.no_play || dates(fixture).at(-1) >= today) continue;
     problem(fixture.id, 'Scorecard missing', fixture, null, fixture.grade, fixture.competition, fixture.format || 'unknown');
   }
-  const result = [...rows.values()].map(row => ({...row,
-    average:row.batting_complete ? statsRate(row.runs, row.dismissals) : null, strike_rate:row.batting_complete ? statsRate(row.runs, row.balls, 100) : null,
-    bowling_average:row.bowling_complete && row.bowling_innings ? statsRate(row.conceded, row.wickets) : null,
-    bowling_strike_rate:row.bowling_complete && row.bowling_innings ? statsRate(row.bowling_balls, row.wickets) : null,
-    economy:row.bowling_complete && row.bowling_innings ? statsRate(row.conceded, row.bowling_balls, 6) : null,
-    history:row.history.sort((a,b) => b.date.localeCompare(a.date) || a.match_id.localeCompare(b.match_id))
-  }));
-  return {rows:result, groups:[...groups.values()].sort((a,b) => a.grade.localeCompare(b.grade, undefined, {numeric:true}) || a.competition.localeCompare(b.competition)), formats:[...formats], issues:[...issues.values()], included, playing, season};
+  const result = [...rows.values()].map(finishStatsRow);
+  return {rows:seniorTotals?seniorGradeTotals(result):result, groups:[...groups.values()].sort((a,b) => a.grade.localeCompare(b.grade, undefined, {numeric:true}) || a.competition.localeCompare(b.competition)), formats:[...formats], issues:[...issues.values()], included, playing, season};
 }

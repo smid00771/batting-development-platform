@@ -272,3 +272,57 @@ test('club defaults and per-competition overrides keep split competitions separa
  assert.deepEqual(validateStatsViewSettings(c.stats_views.settings),c.stats_views.settings);
  assert.throws(()=>validateStatsViewSettings({default:{combine:false,default_view:'competition'},competitions:{}}));
 });
+
+test('senior totals combine only first through fourth grade and recalculate rates from counts',()=>{
+ const grades=['1st Grade','2nd Grade','3rd Grade','4th Grade','Dev League Navy','Dev League Sky','Gilmour Cup Masters','U21s','U16 SG Moore Cup',"Newcastle City Women's 1st Grade"];
+ const cards=grades.map((grade,i)=>{
+  const c=card('senior-'+i,{grade,format_key:i%2?'limited_overs':'long_form'});
+  Object.assign(c.scorecard.innings[0].batters[0],{runs:10*(i+1),balls:10*(i+1),not_out:i===1});
+  Object.assign(c.scorecard.innings[1].bowlers[0],{wickets:i+1,runs:10*(i+1),balls:12*(i+1)});
+  return c;
+ });
+ const c=context(cards),before=JSON.stringify(c),totals=buildSeasonStats(c,{grade:'senior_totals',format:'competition'});
+ assert.equal(totals.included,4);assert.equal(totals.rows.length,2);
+ const batting=player(totals),bowling=player(totals,'r2');
+ assert.equal(batting.runs,100);assert.equal(batting.matches,4);assert.equal(batting.innings,4);assert.equal(batting.not_outs,1);assert.equal(batting.average,100/3);assert.equal(batting.strike_rate,100);
+ assert.equal(bowling.wickets,10);assert.equal(bowling.conceded,100);assert.equal(bowling.bowling_balls,120);assert.equal(bowling.bowling_average,10);assert.equal(bowling.economy,5);assert.equal(bowling.bowling_strike_rate,12);
+ assert.deepEqual(batting.grade_totals.map(x=>x.grade),grades.slice(0,4));assert.equal(batting.history.length,4);assert.ok(batting.history.every(x=>grades.slice(0,4).includes(x.grade)));
+ assert.equal(batting.grade,'All senior grades');assert.equal(batting.senior_totals,true);assert.equal(JSON.stringify(c),before);
+ const normal=buildSeasonStats(c,{format:'competition'});assert.equal(normal.rows.length,20);assert.equal(normal.rows.some(x=>x.senior_totals),false);
+});
+
+test('senior totals retain format, association and season boundaries and replace corrected imports',()=>{
+ const first=card('first'),second=card('second',{grade:'2nd Grade',format_key:'limited_overs'}),t20=card('t20',{grade:'3rd Grade',format_key:'t20'}),other=card('other',{grade:'4th Grade',competition:'Other association'}),old=card('old',{grade:'1st Grade',dates:['2025-10-10']}),unknown1=card('unknown1',{competition:''}),unknown2=card('unknown2',{grade:'2nd Grade',competition:''});
+ const corrected=clone(second);corrected.fetched_at='2026-10-12T00:00:00Z';corrected.scorecard.innings[0].batters[0].runs=75;
+ const c=context([first,second,corrected,first,t20,other,old,unknown1,unknown2]);
+ const totals=buildSeasonStats(c,{grade:'senior_totals',format:'competition'}),rows=totals.rows.filter(x=>x.roster_id==='r1');
+ assert.equal(rows.find(x=>x.competition==='District').runs,125);assert.equal(rows.find(x=>x.competition==='District').matches,2);
+ assert.equal(rows.find(x=>x.competition==='Other association').runs,50);assert.equal(rows.filter(x=>!x.competition).length,2);
+ assert.ok(rows.every(x=>x.format!=='t20'));
+ assert.equal(player(buildSeasonStats(c,{grade:'senior_totals',format:'t20'})).runs,50);
+ assert.equal(player(buildSeasonStats(c,{grade:'senior_totals',format:'long_form',competition:'District'})).runs,50);
+ assert.equal(buildSeasonStats(c,{grade:'senior_totals',format:'competition',competition:'District'}).rows.length,2);
+ c.stats_views={settings:{default:{combine:false,default_view:'auto'},competitions:{}}};
+ assert.equal(buildSeasonStats(c,{grade:'senior_totals',format:'competition',competition:'District'}).rows.filter(x=>x.roster_id==='r1').length,2,'Separate-format policies stay separate');
+});
+
+test('senior totals use confirmed identities, never same-name merging, and keep incomplete counts honest',()=>{
+ const first=card('first'),second=card('second',{grade:'2nd Grade'});
+ second.scorecard.teams[0].players[0].player_id='p3';second.scorecard.teams[0].players[0].name='Alex';
+ Object.assign(second.scorecard.innings[0].batters[0],{player_id:'p3',name:'Alex',balls:null,not_out:true,runs:70});
+ const c=context([first,second]);let result=buildSeasonStats(c,{grade:'senior_totals',format:'long_form'});
+ assert.equal(result.rows.filter(x=>x.name==='Alex').length,2);
+ c.identities.push({source_id:'p3',roster_id:'r1',name:'Alex'});result=buildSeasonStats(c,{grade:'senior_totals',format:'long_form'});
+ assert.equal(player(result).runs,120);assert.equal(player(result).average,120);assert.equal(player(result).strike_rate,null);assert.equal(player(result).balls,null);
+ second.scorecard.innings[0].batters[0].importable=false;
+ result=buildSeasonStats(c,{grade:'senior_totals',format:'long_form'});
+ assert.equal(player(result).runs,50);assert.equal(player(result).batting_complete,false);assert.equal(player(result).average,null);assert.ok(result.issues.some(x=>x.messages.includes('Batting figures incomplete')));
+});
+
+test('senior totals exclude cancelled, no-play, future and in-progress results',()=>{
+ const cards=['completed','cancelled','no-play','future','playing','development'].map((id,i)=>card(id,{grade:i===5?'Dev League Navy':'1st Grade',dates:[i===3?'2026-10-18':'2026-10-10'],status:i===4?'in_progress':'completed'}));
+ const fixtures=cards.map((c,i)=>fixture(c.scorecard.match_id,{grade:c.scorecard.grade,match_id:c.scorecard.match_id,days:c.scorecard.dates.map(date=>({date})),cancelled:i===1,no_play:i===2}));
+ const totals=buildSeasonStats(context(cards,{fixtures}),{grade:'senior_totals',format:'long_form'});
+ assert.equal(totals.included,1);assert.equal(totals.playing,1);assert.equal(player(totals).runs,50);assert.equal(player(totals).history.length,1);
+ assert.ok(totals.issues.every(x=>x.grade==='1st Grade'));
+});

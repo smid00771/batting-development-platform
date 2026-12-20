@@ -1,9 +1,9 @@
 {
-  "appVersion": "0.8.62.371",
+  "appVersion": "0.8.62.372",
   "sources": {
     "action-feedback.js": "ac05754280949d1a30a92a8937e40309104998e9c323d7cc2031bd6feb66d1bc",
     "app-design.css": "29e3a8c992862072268dfbaed460420c7701f5b42db247cd00edf3c103ce8f35",
-    "app.js": "78c4fb2885c9d4f1926380d79651e2037572c823bfa8b760e3932e4ef3986eb2",
+    "app.js": "12e4c85ef052e6b41ade0ca01542c48ce1b21c69c199dc158bb39cbb6701a4ec",
     "assist-loader.js": "55930bda95399b5ad13b6852302d0ad54f1e038d3923f45aff314876aa3d133f",
     "assist-routing.js": "002d29154788cfce75411a66fd6ad4806cf9583f47a4b3afc3936b782142284a",
     "availability-fixtures.js": "895dc2ebc24e3c5085033ff384876895d8cf0688aa84400481a38613672c13a3",
@@ -45,9 +45,9 @@
     "prediction-workspace.js": "5d2f118dd98737321ffc38cafa722d717e6ee353f57fae52e046641abc8f85da",
     "scorecard-replays.js": "9695786cd4ba63e303d7a3dfc63b2cc0fb565bb02344c2b4102376d2e9906ab9",
     "season-stats-demo.js": "92527318143f999cb291fe9fda56438990bcaaf109690e56119f02ced3de6aa4",
-    "season-stats-panel.js": "c2f0b4a0e52459064c0012d1175410d0f8f337e1add1a9f41029a22d0735503f",
+    "season-stats-panel.js": "16a9494e18005a0f32829e052c19c5a36222a23ca55bd747cfd971520005af19",
     "season-stats-settings.js": "02eb67b5f7c7c81665defff585442dcb463c02274a30b03c46d943eea7d14441",
-    "season-stats.js": "956c91124d92bb8d0b9bb1d436dd21b52c77773e74da1554386b6d97fb010e94",
+    "season-stats.js": "90319623ba974c125a1a93b11eab2fbe293dafe98ddb0ad16adb78913c0819f4",
     "selection-evidence-snapshot.js": "a9d4e7bfbc881a37c843fae003938a353140d823f91e3e81abb8e2d36a1110e5",
     "selection-evidence-ui.js": "47dad5a7a4af2dd1c20344e66a9119f842fc9918c3d7729b024607a685b2eaec",
     "selection-evidence.js": "f877ffd6e155f7e4bcfb516b401b484bd2ead3319a4c9f66d537dc17e2c1d7e6",
