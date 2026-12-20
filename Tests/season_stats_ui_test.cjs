@@ -444,3 +444,31 @@ test('senior option stays available for one grade and a saved empty scope withou
  change(h,'[data-stats-filter=grade]','senior_totals');assert.match(h.host.querySelector('.ss-empty').textContent,/No completed scorecards for 1st–4th Grade/);
  const absent=await harness(data(),{state:{grade:'senior_totals',format:'long_form'}});assert.equal(absent.s.state.grade,'senior_totals');assert.equal(absent.host.querySelector('[data-stats-filter=grade]').value,'senior_totals');
 });
+
+test('saved club grade default applies on fresh entry while explicit grades survive refresh and navigation',async()=>{
+ const {selectionEvidenceFixture}=await import('./fixtures/selection_evidence_fixture.mjs'),f=selectionEvidenceFixture();
+ f.context.stats_views={revision:1,settings:{default:{combine:true,default_view:'auto'},competitions:{},default_grade:'senior_totals'}};
+ const h=await harness(f.context,{teams:f.teams,roster:f.roster,state:{}});
+ assert.equal(h.s.state.grade,'senior_totals');assert.equal(h.s.state.format,'competition');
+ assert.match(h.host.querySelector('.ss-head-figures').textContent,/^Runs ↓/);
+ const first=JSON.stringify(['NDCA','1st Grade']);change(h,'[data-stats-filter=grade]',first);
+ h.click('[data-stats-mode=bowling]');h.click('[data-stats-refresh]');await tick();
+ assert.equal(h.s.state.grade,first);assert.equal(h.s.state.mode,'bowling');
+ h.panel.mount(h.host,{...h.options,state:{...h.s.state}});assert.equal(h.s.state.grade,first);
+ change(h,'[data-stats-filter=grade]','');h.click('[data-stats-refresh]');await tick();assert.equal(h.s.state.grade,'');
+ assert.equal(h.calls.length,3,'Only entry and explicit refresh request scores');
+ h.panel.mount(h.host,{...h.options,state:{}});assert.equal(h.s.state.grade,'senior_totals');
+ change(h,'[data-stats-filter=format]','t20');assert.equal(h.s.state.grade,'senior_totals');assert.equal(h.s.state.format,'t20');
+ const other=await harness({...f.context,stats_views:undefined},{state:{}});assert.equal(other.s.state.grade,'');
+ const restored=await harness(f.context,{state:{grade:first,format:'competition'}});assert.equal(restored.s.state.grade,first);
+});
+
+test('club grade default is saved through Stats setup with existing retry protections',async()=>{
+ const h=await harness(configured(),{state:{}});setupSelect(h,'grade','senior_totals');
+ assert.equal(h.s.state.grade,'');assert.equal(h.s.state.viewDraft.default_grade,'senior_totals');
+ h.reply(async()=>{throw Error('Lost response');});submitViews(h);await tick();
+ assert.equal(h.host.querySelector('[data-stats-setup-grade]').disabled,true);const pending=structuredClone(h.calls[1].args.p_data);
+ h.reply(async(name,args)=>({data:{...configured(),stats_views:{settings:args.p_data.settings,revision:1}},error:null}));submitViews(h);await tick();
+ assert.deepEqual(h.calls[2].args.p_data,pending);assert.equal(h.s.state.grade,'senior_totals');
+ assert.equal(h.host.querySelector('[data-stats-setup-grade]').value,'senior_totals');assert.equal(h.s.state.viewDraft,undefined);
+});

@@ -1,8 +1,8 @@
-import {buildSeasonStats, resolveSelectionStatsTeams, compareSelectedGrades, compareSeasonGrades, STATS_FORMATS, statsOvers, statsFormat, statsMatchesView, defaultStatsView, statsViews, statsViewSettings, statsCompetitions, statsCombineCompetition, SENIOR_STATS_GRADE, isSeniorStatsGrade} from './season-stats.js?v=0.8.62.372';
+import {buildSeasonStats, resolveSelectionStatsTeams, compareSelectedGrades, compareSeasonGrades, STATS_FORMATS, statsOvers, statsFormat, statsMatchesView, defaultStatsView, defaultStatsGrade, statsViews, statsViewSettings, statsCompetitions, statsCombineCompetition, SENIOR_STATS_GRADE, isSeniorStatsGrade} from './season-stats.js?v=0.8.62.373';
 import {buildSelectionEvidence} from './selection-evidence.js?v=0.8.62.366';
 import {evidenceStyles, renderEvidenceBadges, bindEvidenceDetails, clearEvidenceLinks} from './selection-evidence-ui.js?v=0.8.62.366';
 
-import {renderStatsSetup,bindStatsSetup,statsSetupChanged} from './season-stats-settings.js?v=0.8.62.369';
+import {renderStatsSetup,bindStatsSetup,statsSetupChanged} from './season-stats-settings.js?v=0.8.62.373';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const numeric = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('en-AU', {maximumFractionDigits:2});
@@ -124,6 +124,7 @@ export function createSeasonStatsPanel(h) {
     if (!here(s)) return;
     clearEvidenceLinks(s.host);
     const state = s.state, data = s.context;
+    if (data && state.grade == null) state.grade = state.compare ? '' : defaultStatsGrade(data);
     const competitionNames=data?statsCompetitions(data):[];
     if (data && state.competition != null && !competitionNames.includes(state.competition)) {
       state.competition=undefined;state.grade='';state.firstTeam='';state.secondTeam='';
@@ -251,9 +252,10 @@ export function createSeasonStatsPanel(h) {
     s.pendingViews ||= {settings:structuredClone(s.state.viewDraft),expected_revision:s.context.stats_views?.revision || 0,request_id:globalThis.crypto.randomUUID()};
     s.busy=true;s.savingViews=true;s.error=false;s.message='Saving stats setup…';draw(s);
     try {
-      const data=await request(s,'set_views',s.pendingViews);
+      const previousGrade=defaultStatsGrade(s.context),data=await request(s,'set_views',s.pendingViews);
       if(!here(s))return;
       s.context=data;h.updated?.(s.scope,data);s.pendingViews=null;delete s.state.viewDraft;
+      if (!s.state.compare && defaultStatsGrade(data)!==previousGrade) s.state.grade=defaultStatsGrade(data);
       s.state.format=defaultStatsView(data,s.preferredFormat,s.state.competition);s.message='Stats setup saved.';
     } catch(error) {
       if(here(s)){if(error.confirmed)s.pendingViews=null;s.error=true;s.message=error.confirmed ? error.message : 'Save not confirmed. Retry the same save to check it safely.';}

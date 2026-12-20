@@ -39,14 +39,20 @@ begin
   assert jsonb_array_length(res->'cards')=2 and jsonb_array_length(res->'fixtures')=2,'Batting-only admin uses both shared scorecards';
   assert not exists(select 1 from club_selection_private.access where club_id=c),'Stats does not create or enable Select';
   assert res#>>'{stats_views,settings,default,combine}'='true' and res#>>'{stats_views,revision}'='0','Default preserves combined view';
-  cfg:='{"default":{"combine":false,"default_view":"long_form"},"competitions":{"Synthetic District":{"combine":true,"default_view":"competition"},"Hidden League":{"combine":false,"default_view":"limited_overs"}}}'::jsonb;
+  cfg:='{"default":{"combine":false,"default_view":"long_form"},"competitions":{"Synthetic District":{"combine":true,"default_view":"competition"},"Hidden League":{"combine":false,"default_view":"limited_overs"}},"default_grade":"senior_totals"}'::jsonb;
   set local role authenticated;
   saved:=public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',cfg,'expected_revision',0,'request_id',req));
   res:=public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',cfg,'expected_revision',0,'request_id',req));
   assert res#>>'{stats_views,revision}'='1' and saved=res,'A repeated save returns the same revision';
   assert saved->'cards'=before_cards,'Stats setup does not alter scores';
+  assert saved#>>'{stats_views,settings,default_grade}'='senior_totals','Shared grade default saved';
   denied:=false;begin perform public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',cfg,'expected_revision',0,'request_id',gen_random_uuid()));exception when raise_exception then denied:=true;end;assert denied,'Stale revision cannot overwrite settings';
   denied:=false;begin perform public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',jsonb_set(cfg,'{default}', '{"combine":false,"default_view":"competition"}'),'expected_revision',1,'request_id',gen_random_uuid()));exception when raise_exception then denied:=true;end;assert denied,'Cannot combine a competition configured as separate';
+  denied:=false;begin perform public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',jsonb_set(cfg,'{default_grade}', 'null'),'expected_revision',1,'request_id',gen_random_uuid()));exception when raise_exception then denied:=true;end;assert denied,'Invalid grade default rejected';
+  req:=gen_random_uuid();
+  saved:=public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',cfg-'default_grade','expected_revision',1,'request_id',req));
+  res:=public.club_season_stats_api(c,'set_views',jsonb_build_object('settings',cfg-'default_grade','expected_revision',1,'request_id',req));
+  assert saved=res and res#>>'{stats_views,revision}'='2' and res#>>'{stats_views,settings,default_grade}'='senior_totals','Legacy saves retain grade default and retry safely';
   reset role;
   assert not exists(select 1 from club_selection_private.season_stats_settings where club_id=c),'View setup does not trigger season date changes';
 

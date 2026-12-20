@@ -1,4 +1,4 @@
-import {DEFAULT_STATS_VIEWS,validateStatsViewSettings} from './season-stats.js?v=0.8.62.366';
+import {DEFAULT_STATS_VIEWS,validateStatsViewSettings} from './season-stats.js?v=0.8.62.373';
 // Fictional local data only. Share the demo's saved scorecards with other features.
 export function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub, getToday, getBattingAccess = () => false, getAssociation = () => null) {
   const copy = value => structuredClone(value);
@@ -35,7 +35,8 @@ export function createSeasonStatsDemo(getState, getCards, getLinks, getMember, g
     state.stats_season ||= {start:year + '-07-01', end:(year+1) + '-06-30', revision:0};
     if(args.p_action==='set_views') {
       if(!admin)throw Error('Club Admin can change stats setup');
-      const d=args.p_data,settings=validateStatsViewSettings(d.settings),saved=state.stats_views;
+      const d=args.p_data,saved=state.stats_views,settings=copy(validateStatsViewSettings(d.settings));
+      if(!Object.hasOwn(settings,'default_grade')&&Object.hasOwn(saved?.settings||{},'default_grade'))settings.default_grade=saved.settings.default_grade;
       if(!/^[0-9a-f-]{36}$/i.test(d.request_id || ''))throw Error('A stats setup request ID is required');
       if(saved?.last_request===d.request_id){if(saved.updated_by!==member.user_id||JSON.stringify(saved.settings)!==JSON.stringify(settings))throw Error('Stats setup request was reused with different settings');}
       else {

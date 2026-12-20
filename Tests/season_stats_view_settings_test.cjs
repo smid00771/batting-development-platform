@@ -31,6 +31,7 @@ test('shared stats view settings validate, authorise, preserve dates and safely 
  await db.exec(fs.readFileSync('Database/shared_season_stats.sql','utf8'));
  await db.exec(`create function public.club_season_stats_api(p_club_id uuid,p_action text default 'context',p_data jsonb default '{}') returns jsonb language sql set search_path='' as $$select club_selection_private.season_stats_api(p_club_id,p_action,p_data)$$;revoke all on function public.club_season_stats_api(uuid,text,jsonb) from public;grant execute on function public.club_season_stats_api(uuid,text,jsonb) to authenticated;`);
  await db.exec(fs.readFileSync('Database/season_stats_view_settings.sql','utf8'));
+ await db.exec(fs.readFileSync('Database/season_stats_default_grade.sql','utf8'));
  const c=uuid(),other=uuid(),admin=uuid(),viewer=uuid(),ordinary=uuid();
  await db.query('insert into clubs values($1,null),($2,null)',[c,other]);
  for(const [user,role] of [[admin,'admin'],[viewer,'viewer'],[ordinary,'player']]){await db.query('insert into auth.users values($1)',[user]);await db.query('insert into club_memberships values($1,$2,$3)',[c,user,role]);}
@@ -64,5 +65,19 @@ test('shared stats view settings validate, authorise, preserve dates and safely 
   await assert.rejects(rpc(admin,'set_views',{...save,expected_revision:2,request_id:null}),/request ID/);
   await assert.rejects(rpc(admin,'context',{}),/on request/);
   assert.equal((await rpc(admin)).stats_views.revision,2);
+ });
+ await t.test('shared opening grade persists across legacy saves, with strict values and safe retry',async()=>{
+  const settings={...cfg,default_grade:'senior_totals'},request={settings,expected_revision:2,request_id:uuid()};
+  const saved=await rpc(admin,'set_views',request);assert.equal(saved.stats_views.revision,3);assert.equal(saved.stats_views.settings.default_grade,'senior_totals');
+  assert.equal((await rpc(viewer)).stats_views.settings.default_grade,'senior_totals');
+  assert.deepEqual((await rpc(admin,'set_views',request)).stats_views,saved.stats_views);
+  const legacy={settings:cfg,expected_revision:3,request_id:uuid()};
+  const retained=await rpc(admin,'set_views',legacy);assert.equal(retained.stats_views.revision,4);assert.equal(retained.stats_views.settings.default_grade,'senior_totals');
+  assert.deepEqual((await rpc(admin,'set_views',legacy)).stats_views,retained.stats_views);
+  for(const value of [null,true,1,[],{},'all_formats','1st Grade'])await assert.rejects(rpc(admin,'set_views',{settings:{...cfg,default_grade:value},expected_revision:4,request_id:uuid()}),/default grade/);
+  await assert.rejects(rpc(admin,'set_views',{settings:{...settings,unexpected:true},expected_revision:4,request_id:uuid()}),/club default/);
+  const cleared=await rpc(admin,'set_views',{settings:{...cfg,default_grade:''},expected_revision:4,request_id:uuid()});assert.equal(cleared.stats_views.settings.default_grade,'');
+  await db.query('insert into club_memberships values($1,$2,$3)',[other,admin,'admin']);
+  assert.equal((await rpc(admin,'context',{on_demand:true},other)).stats_views.settings.default_grade,undefined);
  });
 });

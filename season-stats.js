@@ -20,7 +20,8 @@ export const statsMatchesView = (format, view) => !view || (view === 'competitio
 export const DEFAULT_STATS_VIEWS = {default:{combine:true,default_view:'auto'},competitions:{}};
 export function validateStatsViewSettings(settings) {
   const object=value=>value && typeof value==='object' && !Array.isArray(value);
-  if(!object(settings)||Object.keys(settings).length!==2||!object(settings.default)||!object(settings.competitions)||JSON.stringify(settings).length>16000)throw Error('Invalid stats setup');
+  if(!object(settings)||Object.keys(settings).some(k=>!['default','competitions','default_grade'].includes(k))||!object(settings.default)||!object(settings.competitions)||JSON.stringify(settings).length>16000)throw Error('Invalid stats setup');
+  if(Object.hasOwn(settings,'default_grade')&&!['',SENIOR_STATS_GRADE].includes(settings.default_grade))throw Error('Choose a valid default grade view');
   if(Object.keys(settings.competitions).length>50||Object.keys(settings.competitions).some(name=>!name.trim()||name!==name.trim()||name.length>160))throw Error('Choose up to 50 named competition overrides');
   for(const policy of [settings.default,...Object.values(settings.competitions)])if(!object(policy)||Object.keys(policy).length!==2||typeof policy.combine!=='boolean'||!['auto','competition','limited_overs','long_form','t20'].includes(policy.default_view)||!policy.combine&&policy.default_view==='competition')throw Error('Choose a valid grouping and default view');
   return settings;
@@ -28,6 +29,7 @@ export function validateStatsViewSettings(settings) {
 export function statsViewSettings(context = {}) {
   return context?.stats_views?.settings || DEFAULT_STATS_VIEWS;
 }
+export const defaultStatsGrade = context => statsViewSettings(context).default_grade === SENIOR_STATS_GRADE ? SENIOR_STATS_GRADE : '';
 export function statsViewPolicy(context = {}, competition) {
   const settings=statsViewSettings(context), name=String(competition || '').trim();
   return name && Object.hasOwn(settings.competitions || {},name) ? settings.competitions[name] : settings.default || DEFAULT_STATS_VIEWS.default;

@@ -3806,7 +3806,7 @@ html :is(#app,dialog,[role="dialog"]) :is(h1,h2,[aria-level="1"],[aria-level="2"
 </header>
 <section id="demoContext" class="demo-context" hidden aria-label="Your demo role">
  <p><strong id="demoRole"></strong><span id="demoHint"></span></p>
- <details id="demoAbout"><summary>Access &amp; demo limits</summary><div id="demoPermissions"></div><p>Fictional Harbour Example Cricket Club. Changes stay in this tab and reset when you reload. Provider connections, AI, calls, invitations and posting are simulated; no real keys or accounts are needed. App 0.8.62.372.</p></details>
+ <details id="demoAbout"><summary>Access &amp; demo limits</summary><div id="demoPermissions"></div><p>Fictional Harbour Example Cricket Club. Changes stay in this tab and reset when you reload. Provider connections, AI, calls, invitations and posting are simulated; no real keys or accounts are needed. App 0.8.62.373.</p></details>
 </section>
 <p id="demoStatus" class="demo-status" role="status" hidden></p>
 <main id="demoWelcome"></main>
@@ -6208,7 +6208,8 @@ const statsMatchesView = (format, view) => !view || (view === 'competition'
 const DEFAULT_STATS_VIEWS = {default:{combine:true,default_view:'auto'},competitions:{}};
 function validateStatsViewSettings(settings) {
   const object=value=>value && typeof value==='object' && !Array.isArray(value);
-  if(!object(settings)||Object.keys(settings).length!==2||!object(settings.default)||!object(settings.competitions)||JSON.stringify(settings).length>16000)throw Error('Invalid stats setup');
+  if(!object(settings)||Object.keys(settings).some(k=>!['default','competitions','default_grade'].includes(k))||!object(settings.default)||!object(settings.competitions)||JSON.stringify(settings).length>16000)throw Error('Invalid stats setup');
+  if(Object.hasOwn(settings,'default_grade')&&!['',SENIOR_STATS_GRADE].includes(settings.default_grade))throw Error('Choose a valid default grade view');
   if(Object.keys(settings.competitions).length>50||Object.keys(settings.competitions).some(name=>!name.trim()||name!==name.trim()||name.length>160))throw Error('Choose up to 50 named competition overrides');
   for(const policy of [settings.default,...Object.values(settings.competitions)])if(!object(policy)||Object.keys(policy).length!==2||typeof policy.combine!=='boolean'||!['auto','competition','limited_overs','long_form','t20'].includes(policy.default_view)||!policy.combine&&policy.default_view==='competition')throw Error('Choose a valid grouping and default view');
   return settings;
@@ -6216,6 +6217,7 @@ function validateStatsViewSettings(settings) {
 function statsViewSettings(context = {}) {
   return context?.stats_views?.settings || DEFAULT_STATS_VIEWS;
 }
+const defaultStatsGrade = context => statsViewSettings(context).default_grade === SENIOR_STATS_GRADE ? SENIOR_STATS_GRADE : '';
 function statsViewPolicy(context = {}, competition) {
   const settings=statsViewSettings(context), name=String(competition || '').trim();
   return name && Object.hasOwn(settings.competitions || {},name) ? settings.competitions[name] : settings.default || DEFAULT_STATS_VIEWS.default;
@@ -6541,7 +6543,7 @@ function buildSeasonStats(context = {}, filters = {}) {
   const result = [...rows.values()].map(finishStatsRow);
   return {rows:seniorTotals?seniorGradeTotals(result):result, groups:[...groups.values()].sort((a,b) => a.grade.localeCompare(b.grade, undefined, {numeric:true}) || a.competition.localeCompare(b.competition)), formats:[...formats], issues:[...issues.values()], included, playing, season};
 }
-return {SENIOR_STATS_GRADE,isSeniorStatsGrade,STATS_FORMATS,statsFormat,statsMatchesView,DEFAULT_STATS_VIEWS,validateStatsViewSettings,statsViewSettings,statsViewPolicy,statsCombineCompetition,statsCompetitions,statsViews,defaultStatsView,statsOvers,statsRate,resolveSelectionStatsTeams,latestStatsCards,compareSelectedGrades,compareSeasonGrades,buildSeasonStats};
+return {SENIOR_STATS_GRADE,isSeniorStatsGrade,STATS_FORMATS,statsFormat,statsMatchesView,DEFAULT_STATS_VIEWS,validateStatsViewSettings,statsViewSettings,defaultStatsGrade,statsViewPolicy,statsCombineCompetition,statsCompetitions,statsViews,defaultStatsView,statsOvers,statsRate,resolveSelectionStatsTeams,latestStatsCards,compareSelectedGrades,compareSeasonGrades,buildSeasonStats};
 })();
 
 const __demoModule14=(()=>{
@@ -12811,7 +12813,7 @@ return {ndcaRuleWeight,createClubStandings};
 })();
 
 const __demoModule62=(()=>{
-const {statsViewSettings,statsCompetitions}=__demoModule12;
+const {statsViewSettings,statsCompetitions,SENIOR_STATS_GRADE}=__demoModule12;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={auto:'Automatic',competition:'Competition',limited_overs:'Limited overs only',long_form:'Long form only',t20:'T20'};
 const statsSetupChanged=(data,state)=>!!state.viewDraft && JSON.stringify(state.viewDraft)!==JSON.stringify(statsViewSettings(data));
@@ -12823,7 +12825,7 @@ function renderStatsSetup(data,state,disabled='',pending=false){
   const id=JSON.stringify(name),group=own?(policy.combine?'combined':'separate'):'inherit';
   return `<fieldset class="ss-setup-row"><legend>${esc(name??'Club default')}</legend><label>Formats<select data-stats-setup-group="${esc(id)}" ${locked}>${name===null?'':`<option value="inherit" ${group==='inherit'?'selected':''}>Use club default</option>`}<option value="combined" ${group==='combined'?'selected':''}>Combine Limited overs + Long form</option><option value="separate" ${group==='separate'?'selected':''}>Keep formats separate</option></select></label><label>Default view<select data-stats-setup-view="${esc(id)}" ${locked} ${own?'':'disabled'}>${Object.entries(labels).filter(([value])=>value!=='competition'||policy.combine).map(([value,label])=>`<option value="${value}" ${value===policy.default_view?'selected':''}>${esc(label)}</option>`).join('')}</select></label></fieldset>`;
  };
- return `<form data-stats-view-setup><p class="ss-caption">Choose how your club’s season stats are grouped. T20 stays separate. Settings apply to all staff.</p>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
+ return `<form data-stats-view-setup><p class="ss-caption">Choose how your club’s season stats are grouped. T20 stays separate. Settings apply to all staff.</p><label>Default grades<select data-stats-setup-grade ${locked}><option value="" ${settings.default_grade!==SENIOR_STATS_GRADE?'selected':''}>All grades</option><option value="${SENIOR_STATS_GRADE}" ${settings.default_grade===SENIOR_STATS_GRADE?'selected':''}>All senior grades — totals (1st–4th)</option></select></label>${row()}${names.map(name=>row(name)).join('')}<div class="ss-setup-actions"><button class="btn secondary" type="submit" ${disabled}>${pending?'Retry save':'Save stats setup'}</button><button class="btn ghost" type="button" data-stats-setup-cancel ${locked}>Cancel changes</button></div></form>`;
 }
 function bindStatsSetup(host,data,state,redraw,save,pending=false){
  const change=(el,kind)=>{
@@ -12841,6 +12843,11 @@ function bindStatsSetup(host,data,state,redraw,save,pending=false){
  };
  host.querySelectorAll('[data-stats-setup-group]').forEach(el=>el.onchange=()=>change(el,'group'));
  host.querySelectorAll('[data-stats-setup-view]').forEach(el=>el.onchange=()=>change(el,'view'));
+ host.querySelector('[data-stats-setup-grade]')?.addEventListener('change',event=>{
+  if(pending)return;
+  state.viewDraft={...structuredClone(state.viewDraft||statsViewSettings(data)),default_grade:event.target.value};state.setupOpen=true;redraw();
+  host.querySelector('[data-stats-setup-grade]')?.focus({preventScroll:true});
+ });
  host.querySelector('[data-stats-setup-cancel]')?.addEventListener('click',()=>{if(!pending){delete state.viewDraft;redraw();}});
  host.querySelector('[data-stats-view-setup]')?.addEventListener('submit',event=>{event.preventDefault();save();});
 }
@@ -12848,7 +12855,7 @@ return {statsSetupChanged,renderStatsSetup,bindStatsSetup};
 })();
 
 const __demoModule61=(()=>{
-const {buildSeasonStats, resolveSelectionStatsTeams, compareSelectedGrades, compareSeasonGrades, STATS_FORMATS, statsOvers, statsFormat, statsMatchesView, defaultStatsView, statsViews, statsViewSettings, statsCompetitions, statsCombineCompetition, SENIOR_STATS_GRADE, isSeniorStatsGrade}=__demoModule12;
+const {buildSeasonStats, resolveSelectionStatsTeams, compareSelectedGrades, compareSeasonGrades, STATS_FORMATS, statsOvers, statsFormat, statsMatchesView, defaultStatsView, defaultStatsGrade, statsViews, statsViewSettings, statsCompetitions, statsCombineCompetition, SENIOR_STATS_GRADE, isSeniorStatsGrade}=__demoModule12;
 const {buildSelectionEvidence}=__demoModule13;
 const {evidenceStyles, renderEvidenceBadges, bindEvidenceDetails, clearEvidenceLinks}=__demoModule17;
 const {renderStatsSetup,bindStatsSetup,statsSetupChanged}=__demoModule62;
@@ -12972,6 +12979,7 @@ function createSeasonStatsPanel(h) {
     if (!here(s)) return;
     clearEvidenceLinks(s.host);
     const state = s.state, data = s.context;
+    if (data && state.grade == null) state.grade = state.compare ? '' : defaultStatsGrade(data);
     const competitionNames=data?statsCompetitions(data):[];
     if (data && state.competition != null && !competitionNames.includes(state.competition)) {
       state.competition=undefined;state.grade='';state.firstTeam='';state.secondTeam='';
@@ -13099,9 +13107,10 @@ function createSeasonStatsPanel(h) {
     s.pendingViews ||= {settings:structuredClone(s.state.viewDraft),expected_revision:s.context.stats_views?.revision || 0,request_id:globalThis.crypto.randomUUID()};
     s.busy=true;s.savingViews=true;s.error=false;s.message='Saving stats setup…';draw(s);
     try {
-      const data=await request(s,'set_views',s.pendingViews);
+      const previousGrade=defaultStatsGrade(s.context),data=await request(s,'set_views',s.pendingViews);
       if(!here(s))return;
       s.context=data;h.updated?.(s.scope,data);s.pendingViews=null;delete s.state.viewDraft;
+      if (!s.state.compare && defaultStatsGrade(data)!==previousGrade) s.state.grade=defaultStatsGrade(data);
       s.state.format=defaultStatsView(data,s.preferredFormat,s.state.competition);s.message='Stats setup saved.';
     } catch(error) {
       if(here(s)){if(error.confirmed)s.pendingViews=null;s.error=true;s.message=error.confirmed ? error.message : 'Save not confirmed. Retry the same save to check it safely.';}
@@ -14295,7 +14304,8 @@ function createSeasonStatsDemo(getState, getCards, getLinks, getMember, getClub,
     state.stats_season ||= {start:year + '-07-01', end:(year+1) + '-06-30', revision:0};
     if(args.p_action==='set_views') {
       if(!admin)throw Error('Club Admin can change stats setup');
-      const d=args.p_data,settings=validateStatsViewSettings(d.settings),saved=state.stats_views;
+      const d=args.p_data,saved=state.stats_views,settings=copy(validateStatsViewSettings(d.settings));
+      if(!Object.hasOwn(settings,'default_grade')&&Object.hasOwn(saved?.settings||{},'default_grade'))settings.default_grade=saved.settings.default_grade;
       if(!/^[0-9a-f-]{36}$/i.test(d.request_id || ''))throw Error('A stats setup request ID is required');
       if(saved?.last_request===d.request_id){if(saved.updated_by!==member.user_id||JSON.stringify(saved.settings)!==JSON.stringify(settings))throw Error('Stats setup request was reused with different settings');}
       else {
@@ -14502,7 +14512,7 @@ const app=document.getElementById('app');
 const appActionFeedback=createActionFeedback({document});
 const readCoaching=createCoachingReader({rpc:(name,args)=>supabase.rpc(name,args),scope:()=>[session?.user?.id,club?.id]});
 const legacyAppSession=isLegacyOrigin(location.href)&&new URLSearchParams(location.search).get('legacy')==='1';
-const APP_UI_VERSION='0.8.62.372';
+const APP_UI_VERSION='0.8.62.373';
 
 // BEGIN SHARED HEADING STYLES V89
 const appHeadingStyle=document.createElement('style');

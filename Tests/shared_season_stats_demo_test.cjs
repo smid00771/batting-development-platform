@@ -103,3 +103,24 @@ test('delivered demo senior totals keep grade scope through batting, bowling, re
   assert.deepEqual(h.errors.map(e=>e.message),[]);
  }finally{h.close();}
 });
+
+test('delivered demo reopens the saved grade default and keeps individual choices until fresh entry',async()=>{
+ const h=await openDemo({product:'select',role:'admin',journey:'selections'},{traceRpc:true});
+ try{
+  await h.click('#seSeasonStats');assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'');
+  await h.click('[data-stats-setup-toggle]');await h.choose('[data-stats-setup-grade]','senior_totals');
+  await h.click('[data-stats-view-setup] button[type=submit]');
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'senior_totals');
+  const grade=[...h.document.querySelector('[data-stats-filter="grade"]').options].find(o=>o.textContent==='2nd Grade').value;
+  await h.choose('[data-stats-filter="grade"]',grade);await h.click('[data-stats-refresh]');
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,grade);
+  const marker=h.window.history.state.clubBattingNavigation;
+  await h.click('[data-stats-close]');
+  h.window.history.go(marker.index-h.window.history.state.clubBattingNavigation.index);await new Promise(resolve=>setTimeout(resolve,70));await h.settle();
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,grade);
+  await h.click('[data-stats-close]');await h.click('#seSeasonStats');
+  assert.equal(h.document.querySelector('[data-stats-filter="grade"]').value,'senior_totals');
+  assert.equal(h.document.querySelector('[data-stats-filter="format"]').value,'competition');
+  assert.deepEqual(h.errors.map(e=>e.message),[]);
+ }finally{h.close();}
+});
