@@ -889,7 +889,7 @@ let socialFeaturesTask=null;
 async function initialiseSocialFeatures(){
  if(socialPublishing)return;
  if(!socialFeaturesTask)socialFeaturesTask=(async()=>{
-  const modules=await Promise.all([import('./social-award-scopes.js?v=0.8.62.288'),import('./social-awards.js?v=0.8.62.362'),import('./social-team-workflow.js?v=0.8.62.362'),import('./social-publishing.js?v=0.8.62.364'),import('./team-of-week.js?v=0.8.62.362'),import('./shared-match-results.js?v=0.8.62.288'),import('./social-award-labels.js?v=0.8.62.362'),import('./player-of-week.js?v=0.8.62.362'),import('./social-sandbox.js?v=0.8.62.362'),import('./social-graphic-design.js?v=0.8.62.362'),import('./social-team-layout.js?v=0.8.62.362')]);
+  const modules=await Promise.all([import('./social-award-scopes.js?v=0.8.62.288'),import('./social-awards.js?v=0.8.62.374'),import('./social-team-workflow.js?v=0.8.62.362'),import('./social-publishing.js?v=0.8.62.364'),import('./team-of-week.js?v=0.8.62.374'),import('./shared-match-results.js?v=0.8.62.374'),import('./social-award-labels.js?v=0.8.62.362'),import('./player-of-week.js?v=0.8.62.374'),import('./social-sandbox.js?v=0.8.62.362'),import('./social-graphic-design.js?v=0.8.62.362'),import('./social-team-layout.js?v=0.8.62.362')]);
   const {createSocialAwardScopes}=modules[0];
   const {createSocialAwards}=modules[1];
   const {createTeamSocialWorkflow}=modules[2];

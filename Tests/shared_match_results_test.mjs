@@ -1,9 +1,10 @@
+import {createPlayerOfWeek} from '../player-of-week.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
-import {weeklyResultCoverage,createSharedMatchResults,resultWeekEnd} from '../shared-match-results.js';
+import {weeklyResultCoverage,createSharedMatchResults,resultRefreshable,resultWeekEnd} from '../shared-match-results.js';
 import {createSharedResultsDemo} from '../shared-match-results-demo.js';
 import {createTeamWeekDemo} from '../team-of-week-demo.js';
 import {createPlayerWeekDemo} from '../player-of-week-demo.js';
@@ -30,13 +31,12 @@ test('fictional demo imports are shared by both weekly awards and Match Review',
  const review=await shared.rpc('review',{fixture_id:'f1',match_date:'2026-10-17',format_key:'limited_overs'});assert.equal(review.preview.snapshot_id,imported.snapshot_id);
  for(const [name,api] of [['team_of_week_api',createTeamWeekDemo(()=> 'Example',end=>shared.awards(end))],['player_of_week_api',createPlayerWeekDemo(()=> 'Example',end=>shared.awards(end))]]){const response=await api.rpc(name,{p_action:'context',p_data:{week_end:'2026-10-18'}});assert.equal(response.data.cards[0].snapshot_id,imported.snapshot_id);assert.equal(response.data.candidates.length,11);assert.equal(response.data.candidates[0].runs,112);}
 });
-test('the bundled demo renders Player of the Week with its ranking dependencies',async()=>{
- const demo=fs.readFileSync(new URL('../demo.html',import.meta.url),'utf8'),start=demo.indexOf('/* Suggestions cover different kinds of achievement;'),end=demo.indexOf('function createPlayerWeekDemo(',start);assert.ok(start>0&&end>start);
+test('the current Player of the Week module renders its ranking dependencies',async()=>{
  const dom=new JSDOM('<main id="socialContent"></main>');dom.window.scrollTo=()=>{};const {createCanvas}=require('@napi-rs/canvas');
  dom.window.HTMLCanvasElement.prototype.getContext=function(){this.backing||=createCanvas(this.width,this.height);this.backing.width=this.width;this.backing.height=this.height;const c=this.backing.getContext('2d'),draw=c.drawImage.bind(c);c.drawImage=(image,...args)=>draw(image.backing||image,...args);return c;};
- const ctx={document:dom.window.document,window:dom.window,Date,Map,Set,JSON,Array,Number,String,Math,URL,Blob,structuredClone};vm.createContext(ctx);vm.runInContext(demo.slice(start,end),ctx);
+ globalThis.document=dom.window.document;globalThis.window=dom.window;globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
  const s={scope:'user:club',view:'player_week',data:{brand:{name:'Example'},timezone:'Australia/Sydney'},design:{primary:'#073554',accent:'#128fd2'},urls:new Map()};
- const ui=ctx.createPlayerOfWeek({sharedResults:true,supabase:createPlayerWeekDemo(()=> 'Example'),here:()=>true,escape:v=>String(v??''),fontReady:async()=>{},text:(c,t,x,y)=>c.fillText(String(t),x,y),savedPhotos:()=>[]});ui.state(s).end='2026-10-18';await ui.load(s);
+ const ui=createPlayerOfWeek({sharedResults:true,supabase:createPlayerWeekDemo(()=> 'Example'),here:()=>true,escape:v=>String(v??''),fontReady:async()=>{},text:(c,t,x,y)=>c.fillText(String(t),x,y),savedPhotos:()=>[]});ui.state(s).end='2026-10-18';await ui.load(s);
  assert.ok(dom.window.document.querySelectorAll('[data-pw-choose]').length>0,'Imported contenders appear');assert.equal(dom.window.document.getElementById('pwEnd'),null,'The common checklist owns the week control');assert.doesNotMatch(dom.window.document.body.textContent,/not defined/);
 });
 test('awards show only compact missing-score alerts and open the existing fixture',async()=>{
@@ -60,11 +60,13 @@ test('Match Review loads an existing shared snapshot without another external im
  i.dirty=true;s.sharedResultsChecked=null;await ctx.matchReviewLoadShared();assert.equal(calls,1,'Unsaved score confirmations are preserved');
 });
 test('new shared scores refresh the visible award and mark other awards for refresh',async()=>{
- const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8'),start=app.indexOf('async function socialResultsChanged('),end=app.indexOf('function socialSetResultsWeek(',start);
+ const app=fs.readFileSync(new URL('../social-workspace.js',import.meta.url),'utf8'),start=app.indexOf('async function socialResultsChanged('),end=app.indexOf('function socialSetResultsWeek(',start);
  for(const view of ['team_week','player_week','results','century','five_wickets','award_collection']){
   const s={view},shown=[],make=key=>({state:()=>s[key]||=( {sharedStale:true}),load:async()=>{shown.push('loaded '+key);},render:()=>shown.push('rendered '+key)});
   const ctx={socialWeek:make('week'),socialPlayerWeek:make('playerWeek'),socialAwards:make('awards'),socialHere:()=>true};vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);await ctx.socialResultsChanged(s);
-  const current=view==='team_week'?'week':view==='player_week'?'playerWeek':'awards';assert.equal(shown[0],'loaded '+current);if(current==='awards')assert.equal(shown[1],'rendered awards','A loaded milestone or result must appear without another click');
-  assert.equal(s[current].sharedStale,false);for(const key of ['week','playerWeek','awards'])if(key!==current)assert.equal(s[key].sharedStale,true);
+  const current=view==='team_week'?'week':view==='player_week'?'playerWeek':'awards';assert.equal(shown[0],'loaded awards');if(current==='awards')assert.equal(shown[1],'rendered awards','A loaded milestone or result must appear without another click');else assert.equal(shown[1],'loaded '+current,'Weekly award also refreshes the post collection');
+  assert.equal(s[current].sharedStale,false);for(const key of ['week','playerWeek'])if(key!==current)assert.equal(s[key].sharedStale,true);assert.equal(s.awards.sharedStale,false);
  }
 });
+
+test('manual refresh skips the two-day gap but can obtain the final result',()=>{const c={scorecard:{format_key:'long_form',status:'in_progress',dates:['2026-12-19','2026-12-26']}};assert.equal(resultRefreshable(c,'2026-12-20'),false);assert.equal(resultRefreshable(c,'2026-12-26'),true);assert.equal(resultRefreshable(c,'2026-12-27'),true);c.scorecard.status='completed';assert.equal(resultRefreshable(c,'2026-12-20'),true);c.scorecard.status='in_progress';c.scorecard.format_key='t20';assert.equal(resultRefreshable(c,'2026-12-20'),true);});

@@ -14,16 +14,16 @@ export function createSocialAwardsDemo(getState, getResults, getSocial, getMembe
     const result = getResults().context(end), candidates = [], cards = [];
     for (const saved of result.cards) {
       const card = saved.scorecard;
-      if ([...card.dates].sort().at(-1) > end) continue;
+      if (!card.award_manual&&[...card.dates].sort().at(-1) > end) continue;
       cards.push({...saved, matched: true, status: card.status});
-      if (card.status !== 'completed') continue;
+      if (card.status !== 'completed'&&!card.award_manual) continue;
       const other = card.teams.find(t => t.id !== saved.our_team);
       const common = {snapshot_id: saved.snapshot_id, match_id: card.match_id,
-        our_team: saved.our_team, team_id: saved.our_team, grade: card.grade,
+        manual:!!card.award_manual,provisional:!!card.award_provisional,our_team: saved.our_team, team_id: saved.our_team, grade: card.grade,
         opposition: other?.name || '', teams: copy(card.teams), dates: copy(card.dates)};
       const add = item => candidates.push({...common, ...item,
         signature: JSON.stringify([card.match_id, item.key, item.stat || card.innings, card.result])});
-      add({kind: 'results', key: card.match_id + ':results',
+      if(!card.award_manual)add({kind: 'results', key: card.match_id + ':results',
         innings: copy(card.innings), result: card.result, format: card.format_key});
       for (const innings of card.innings) {
         const batting = innings.team_id === saved.our_team;
