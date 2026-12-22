@@ -1,4 +1,4 @@
-import {awardPerformance} from './award-performance.js?v=0.8.62.374';
+import {awardPerformance} from './award-performance.js?v=0.8.62.375';
 import {rawAwardFigures} from './team-week-basic.js?v=0.8.62.270';
 /* Suggestions cover different kinds of achievement; the club chooses the winner. */
 export function playerWeekFigures(p){

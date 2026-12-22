@@ -63,7 +63,7 @@ begin
   insert into public.match_review_scorecards(id,club_id,source_match_id,fetched_by,scorecard) values(sid,c,mid,a,card);
   update club_selection_private.fixtures set scorecard_sync=jsonb_build_object('match_id',mid) where id=f;
   set local role authenticated;
-  ctx:=public.team_of_week_api(c,'context',jsonb_build_object('week_end',day2));assert jsonb_array_length(ctx->'candidates')=1 and ctx#>>'{candidates,0,runs}'='130','Final week uses downloaded result exactly once';
+  ctx:=public.team_of_week_api(c,'context',jsonb_build_object('week_end',day2));assert jsonb_array_length(ctx->'candidates')=1 and ctx#>>'{candidates,0,runs}'='24','Final week subtracts the saved 106 Week 1 runs';
   ctx:=public.club_week1_awards_api(c,'context',jsonb_build_object('week_end',ending));assert (select x->>'editable'='false' from jsonb_array_elements(ctx->'fixtures') x where x->>'id'=f::text),'Final result closes entry';reset role;
   assert not has_table_privilege('authenticated','club_selection_private.week1_award_entries','INSERT') and not has_table_privilege('authenticated','club_selection_private.week1_award_entries','SELECT');
   assert not has_function_privilege('anon','public.club_week1_awards_api(uuid,text,jsonb)','EXECUTE');

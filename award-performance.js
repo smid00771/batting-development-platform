@@ -34,7 +34,7 @@ export function awardPerformance(p,cards=[]){
  const format=card?.format_key||p.format;
  const limited=['limited_overs','t20'].includes(format);
  // Rates are judged within this match, never against a generic format or grade.
- const innings=card?.award_manual?[]:card?.innings||[],ourInnings=innings.filter(i=>i.team_id===p.team_id);
+ const innings=card?.award_manual||card?.award_week2?[]:card?.innings||[],ourInnings=innings.filter(i=>i.team_id===p.team_id);
  const otherBatters=innings.flatMap(i=>i.batters||[]).filter(b=>b.player_id!==p.player_id);
  const matchBatRate=innings.length&&innings.every(i=>i.batters?.length)?battingRate(otherBatters,30):null;
  const notes=[],battingComparisons=[],bowlingComparisons=[],components={runs,wickets:wickets*20,pace:0,share:0,finish:0,control:0,strike:0};

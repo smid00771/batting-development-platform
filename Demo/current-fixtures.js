@@ -1,6 +1,6 @@
 // In-memory equivalents of current service contracts. Never use customer data here.
 let demoProduct='select',demoPersona='player',demoScenario='ready';
-let demoGroups,demoPermissions,demoConnection,demoWeek,demoAwardScopes,demoAwardLabels,demoTeamWeek,demoPlayerWeek,demoWeek1Awards;
+let demoGroups,demoPermissions,demoConnection,demoWeek,demoAwardScopes,demoAwardLabels,demoTeamWeek,demoPlayerWeek,demoWeek1Awards,demoWeek2Awards;
 let demoFixtureCalendarLinks=[],demoCalendarTrials=[],demoCalendarTrialReceipts={},demoPlanReminderSettings=null;
 const demoOK=data=>({data:structuredClone(data),error:null});
 const demoFail=message=>({data:null,error:{code:'P0001',message}});
@@ -81,7 +81,8 @@ function demoSeedCurrent({empty=false}={}){
  demoConnection={club_name:club.name,association_name:empty?'':'Example District',revision:0,request:{association:'Example District Cricket Association',club_url:'',contact_name:'Sam Taylor',contact_role:'Club Admin',contact_email:'sam@example.test'},state:empty?'not_requested':'connected',configured:!empty,verified:!empty,connection_version:empty?0:1,polling_enabled:!empty,organisation_id:empty?'':'11111111-1111-4111-8111-111111111111',association_id:empty?'':'22222222-2222-4222-8222-222222222222'};
  demoWeek={settings:{revision:1,reminders_enabled:false,acknowledgement_enabled:true,deadline_weekday:4,deadline_time:'18:00:00'},plans:[],calendar_active:false,acknowledgements:[]};
  demoWeek1Awards=createWeek1AwardsDemo(()=>demoSelections,()=>demoScorecards,f=>demoIsSocial()||demoGrant(demoGroupFor(f))>0,f=>demoGrant(demoGroupFor(f))>0);
- demoAwardScopes={};demoAwardLabels={};demoTeamWeek=createTeamWeekDemo(()=>club.name,end=>demoSharedResults.awards(end,demoWeek1Awards.cards(end)));demoPlayerWeek=createPlayerWeekDemo(()=>club.name,end=>demoSharedResults.awards(end,demoWeek1Awards.cards(end)));
+ demoWeek2Awards=createWeek2AwardsDemo(()=>demoSelections,()=>demoSharedResults,()=>demoWeek1Awards.entries(),f=>demoIsSocial()||demoGrant(demoGroupFor(f))>0);
+ demoAwardScopes={};demoAwardLabels={};demoTeamWeek=createTeamWeekDemo(()=>club.name,end=>demoSharedResults.awards(end,demoWeek1Awards.cards(end),cards=>demoWeek2Awards.adjust(cards,end)));demoPlayerWeek=createPlayerWeekDemo(()=>club.name,end=>demoSharedResults.awards(end,demoWeek1Awards.cards(end),cards=>demoWeek2Awards.adjust(cards,end)));
  if(!empty&&new URLSearchParams(location.search).get('week1')==='1'){for(const original of demoSelections.fixtures.slice(0,2)){const f=structuredClone(original);f.id='week1-'+f.id;f.published=null;f.publication=0;f.scorecard_sync=null;f.details={...f.details,format:'long_form',days:[{date:demoAddDay(first,-7),start:'12:00'},{date:first,start:'12:00'}]};demoSelections.fixtures.push(f);}}
  if(empty){fixtureGroups.splice(0);demoSelections.fixtures=[];demoSelections.roster=[];demoSelections.group_links=[];demoSelections.selectors=[];demoSelections.access.head_selector_id=null;demoGroups.selection_groups=[];demoGroups.grades=[];demoGroups.season='';demoGroups.teams=[];demoPermissions.groups=[];demoPermissions.club_head_id=null;demoSeasonSetup().appointments={};fixtureRows.club_memberships=fixtureRows.club_memberships.filter(m=>m.user_id==='user-admin');fixtureRows.user_profiles=fixtureRows.user_profiles.filter(m=>m.user_id==='user-admin');fixtureRows.players=[];fixtureRows.club_access_grants=[];}
  demoSelections.access.mode=demoProduct==='select'?'standalone':'bundle';
@@ -118,6 +119,14 @@ function demoSeedCurrent({empty=false}={}){
    previous.slots[0]={d1:player.id,d2:null};previous.published.slots=fixtureClone(previous.slots);previous.published.players=previous.published.players.filter(p=>p.id!==old).concat(fixtureClone(player));
    const card=Object.values(demoScorecards).find(card=>card.match_id===demoSelections.result_sources[previous.id]?.match_id);
    if(card)for(const row of [card.teams[0].players[0],card.innings[0].batters[0]])Object.assign(row,{player_id:'demo-'+player.id,name:player.name});
+  }
+  if(new URLSearchParams(location.search).get('week2')==='1'){
+   const players=demoSelections.roster.slice(0,3),original=demoSelections.fixtures.find(f=>f.id==='selection-first'),dates=[demoAddDay(first,-14),demoAddDay(first,-7)],fid='week2-example',mid='00000000-0000-4000-8000-000000000375',our='11111111-2222-4333-8444-555555555555',them='99999999-2222-4333-8444-555555555555';
+   const f={...fixtureClone(original),id:fid,details:{...fixtureClone(original.details),grade:'1st Grade',format:'long_form',days:dates.map(date=>({date,start:'12:00'}))},published:null,scorecard_sync:{match_id:mid}};demoSelections.fixtures.push(f);
+   demoSelections.result_sources[fid]={match_id:mid,team_id:our};
+   const rows=players.map((p,n)=>({player_id:'demo-'+p.id,name:p.name,status:'played',runs:[115,68,105][n],not_out:false,importable:true}));
+   demoScorecards['week2-example-score']={schema_version:2,provider:'playcricket_au',status:'completed',match_id:mid,format_key:'long_form',grade:'1st Grade',dates,url:'https://play.cricket.com.au/match/'+mid,result:'Harbour Example CC won',teams:[{id:our,name:club.name},{id:them,name:'Harbour Visitors'}],innings:[{id:mid+'-bat',number:1,team_id:our,complete:true,bowling_available:true,batters:rows,bowlers:[]},{id:mid+'-bowl',number:2,team_id:them,complete:true,bowling_available:true,batters:[],bowlers:[{player_id:rows[0].player_id,name:rows[0].name,team_id:our,wickets:6,runs:55,importable:true}]}]};
+   demoWeek1Awards.seed(fid,{snapshot_id:'week1-example',revision:1,dates,performances:[{roster_id:players[0].id,player_id:rows[0].player_id,name:rows[0].name,innings:1,batting:{runs:80,not_out:true},bowling:{wickets:4,runs:30}},{roster_id:players[2].id,player_id:rows[2].player_id,name:rows[2].name,innings:1,batting:{runs:105,not_out:false}}]});
   }
   // These fictional cards are generated from these exact roster IDs.
   demoSelections.scorecard_links=demoSelections.roster.map(p=>({source_id:'demo-'+p.id,roster_id:p.id}));
@@ -519,3 +528,6 @@ window.__fixtureDb.rpc=async function(name,args={}){
 
 const demoBeforeWeek1Rpc=supabase.rpc;
 supabase.rpc=async function(name,args){if(name!=='club_week1_awards_api')return demoBeforeWeek1Rpc(name,args);try{const result=await demoWeek1Awards.rpc(args.p_action,args.p_data);if(args.p_action==='context'&&args.p_data.award_scope)demoFilterAwardContext(result,args.p_data.award_scope);return demoOK(result);}catch(error){return demoFail(error.message);}};
+
+const demoBeforeWeek2Rpc=supabase.rpc;
+supabase.rpc=async function(name,args){if(name!=='club_week2_awards_api')return demoBeforeWeek2Rpc(name,args);try{const result=await demoWeek2Awards.rpc(args.p_action,args.p_data);if(args.p_action==='context'&&args.p_data.award_scope)demoFilterAwardContext(result,args.p_data.award_scope);return demoOK(result);}catch(error){return demoFail(error.message);}};

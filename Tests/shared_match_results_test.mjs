@@ -43,7 +43,7 @@ test('awards show only compact missing-score alerts and open the existing fixtur
  const dom=new JSDOM('<main id="socialResults"></main>');globalThis.document=dom.window.document;globalThis.window=dom.window;dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
  const context={week_end:'2026-10-18',fixtures:[fixture('f1','1st Grade'),fixture('f2','2nd Grade')],cards:[card('m1','1st Grade')]};
  const s={scope:'user:club',view:'awards'},opened=[];let approval=false;
- const ui=createSharedMatchResults({supabase:{rpc:async()=>({data:structuredClone(context)})},escape:String,here:()=>true,canLeave:()=>true,openFixture:(_,id)=>opened.push(id),confirm:()=>approval});
+ const ui=createSharedMatchResults({supabase:{rpc:async(name)=>({data:name==='club_week1_awards_api'?{fixtures:[],players:[]}:name==='club_week2_awards_api'?{fixtures:[]}:structuredClone(context)})},escape:String,here:()=>true,canLeave:()=>true,openFixture:(_,id)=>opened.push(id),confirm:()=>approval});
  ui.mount(s,'2026-10-18');for(let n=0;n<10&&s.results.busy;n++)await new Promise(r=>setTimeout(r,0));
  assert.match(document.body.textContent,/1 match needs scores checked/);assert.doesNotMatch(document.body.textContent,/1st Grade/);assert.equal(document.querySelector('input[type=url]'),null);assert.equal(document.querySelector('details').open,false);
  document.querySelector('[data-result-open="f2"]').click();assert.deepEqual(opened,['f2']);

@@ -1,0 +1,28 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
+import {createWeek2Awards,week2Choice} from '../week2-awards.js';import {week2ExtraRows,createWeek2AwardsDemo} from '../week2-awards-demo.js';import {awardPerformance} from '../award-performance.js';
+const require=createRequire(import.meta.url),{JSDOM}=require('jsdom'),tick=()=>new Promise(r=>setImmediate(r));
+const w={snapshot_id:'score',fixture_id:'f',our_team:'club',scorecard:{match_id:'match',status:'completed',format_key:'long_form',dates:['2026-11-07','2026-11-14'],grade:'First XI',innings:[{number:1,team_id:'club',complete:true,runs:200,batters:[{player_id:'p',name:'Alex',status:'played',runs:115,not_out:false,balls:140,importable:true},{player_id:'q',name:'Blair <script>',status:'played',runs:60,not_out:false,importable:true}],bowlers:[]},{number:2,team_id:'other',complete:true,batters:[],bowlers:[{player_id:'p',name:'Alex',team_id:'club',wickets:6,runs:55,overs:'18.2',importable:true}]}]}};
+const notes=[{player_id:'p',innings:1,batting:{runs:80,not_out:true,balls:110},bowling:{wickets:4,runs:30,overs:'12.3'}}];
+test('weekly guide uses only extra runs/wickets and known additional balls',()=>{
+ const r=week2ExtraRows(w,notes);assert.equal(r.rows[0].week2.runs,35);assert.equal(r.rows[0].week2.balls,30);assert.equal(r.rows[2].week2.wickets,2);assert.equal(r.rows[2].week2.overs,'5.5');assert.equal(r.rows[1].status,'pending');assert.equal(r.card.scorecard.innings[0].batters.length,1);
+ const p={key:'p',snapshot_id:'score',team_id:'club',match_id:'match',player_id:'p',runs:35,wickets:2,batting:r.card.scorecard.innings[0].batters,bowling:r.card.scorecard.innings[1].bowlers};assert.equal(awardPerformance(p,[r.card]).points,75,'No invented match-wide rate/share bonuses');assert.equal(w.scorecard.innings[0].batters[0].runs,115);
+ const unknown=week2ExtraRows(w,[{...notes[0],batting:{runs:80,not_out:true},bowling:{wickets:4,runs:30}}]);assert.equal(unknown.rows[0].week2.balls,undefined);assert.equal(unknown.rows[2].week2.overs,undefined);
+});
+async function setup(){
+ const dom=new JSDOM('<main id="host"></main>'),host=dom.window.document.getElementById('host'),state={fixtures:[{id:'f',revision:1,details:{grade:'First XI'}}]},cards=[structuredClone(w)],entries={f:{dates:w.scorecard.dates,snapshot_id:'day1',performances:notes}},demo=createWeek2AwardsDemo(()=>state,()=>({context:()=>({cards})}),()=>entries),calls=[];let lose=false,approve=false,changed=0;
+ const h={escape:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),confirm:()=>approve,alert:()=>{},supabase:{rpc:async(name,{p_action,p_data})=>{calls.push({name,action:p_action,data:structuredClone(p_data)});try{const data=await demo.rpc(p_action,p_data);if(lose&&p_action==='save'){lose=false;return {error:{message:'Connection lost'}};}return {data};}catch(e){return {error:{message:e.message,code:'P0001'}};}}}};
+ const ui=createWeek2Awards(h);ui.mount(host,{club_id:'club',end:'2026-11-15',changed:async()=>changed++});await tick();
+ return {dom,host,ui,demo,calls,cards,lose:()=>lose=true,allow:()=>approve=true,changed:()=>changed,click:s=>host.querySelector(s).click(),input:(field,v)=>{const e=host.querySelector('[data-w2-field='+field+']');e.value=v;e.dispatchEvent(new dom.window.Event('input',{bubbles:true}));}};
+}
+test('only exceptions appear; None and All are one-click choices, with explicit save',async()=>{
+ const h=await setup();assert.match(h.host.textContent,/Check Week 2 figures · 1/);h.click('[data-w2-edit]');assert.equal(h.host.querySelectorAll('[data-w2-row]').length,1);assert.equal(h.host.querySelector('script'),null);h.click('[data-w2-all]');assert.equal(h.host.querySelector('input').value,'60');h.click('[data-w2-none]');assert.equal(h.host.querySelector('input').value,'0');assert.equal(h.calls.filter(c=>c.action==='save').length,0);h.click('#w2Save');await tick();await tick();assert.match(h.host.textContent,/Week 2 checks saved/);assert.equal(h.changed(),1);assert.equal(h.ui.hasChanges(),false);assert.equal(h.cards[0].scorecard.innings[0].batters[1].runs,60);
+ h.click('[data-w2-edit]');h.input('runs','20');assert.equal(h.ui.canLeave(),false);h.allow();assert.equal(h.ui.canLeave(),true);
+});
+test('unknown response retries identical request; corrected results invalidate the check',async()=>{
+ const h=await setup();h.click('[data-w2-edit]');h.input('runs','20');h.lose();h.click('#w2Save');await tick();assert.match(h.host.textContent,/Save not confirmed/);assert.equal(h.ui.canLeave(),false);const req=h.calls.find(c=>c.action==='save').data;h.click('#w2Retry');await tick();await tick();assert.deepEqual(h.calls.filter(c=>c.action==='save')[1].data,req);assert.equal(h.demo.context('2026-11-15').fixtures[0].revision,1);
+ h.cards[0].scorecard.innings[0].batters[1].runs=61;h.click('#w2Refresh');await tick();assert.match(h.host.textContent,/Check Week 2 figures · 1/);
+});
+test('invalid, partial bowling and above-total entries stay unsaved; stale form is retained',async()=>{
+ assert.throws(()=>week2Choice({key:'k',kind:'bowling',final:{runs:55,wickets:6}},{runs:'',wickets:'2'}),/runs conceded/);assert.throws(()=>week2Choice({key:'k',kind:'batting',final:{runs:60}},{runs:'61'}),/between 0 and 60/);
+ const h=await setup();h.click('[data-w2-edit]');h.input('runs','61');h.click('#w2Save');await tick();assert.equal(h.calls.filter(c=>c.action==='save').length,0);h.input('runs','20');h.cards[0].scorecard.innings[0].batters[1].runs=62;h.click('#w2Save');await tick();assert.match(h.host.textContent,/Figures changed/);assert.equal(h.host.querySelector('input').value,'20');assert.equal(h.host.querySelector('#w2Retry'),null);
+});

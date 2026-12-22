@@ -1,4 +1,4 @@
-import {week1Performance} from './week1-awards.js?v=0.8.62.374';
+import {week1Performance} from './week1-awards.js?v=0.8.62.375';
 /* Fictional in-memory awards notes, separate from demo scorecards and season stats. */
 export function createWeek1AwardsDemo(getState,getCards,allowed=()=>true,canViewDraft=()=>true){
  const stores=new WeakMap(),copy=structuredClone;
@@ -20,5 +20,5 @@ export function createWeek1AwardsDemo(getState,getCards,allowed=()=>true,canView
  function cards(end){return context(end).fixtures.filter(f=>f.performances.length).map(f=>{const team='manual-club',innings=[];for(const n of [1,2]){const rows=f.performances.filter(p=>p.innings===n);if(!rows.length)continue;
    innings.push({id:f.id+':bat:'+n,number:n,team_id:team,complete:false,batters:rows.filter(p=>p.batting).map(p=>({...p.batting,player_id:p.player_id,roster_id:p.roster_id,name:p.name,status:'played',importable:true})),bowlers:[]},{id:f.id+':bowl:'+n,number:n,team_id:'visitors',complete:false,batters:[],bowling_available:true,bowlers:rows.filter(p=>p.bowling).map(p=>({...p.bowling,player_id:p.player_id,roster_id:p.roster_id,name:p.name,team_id:team,importable:true}))});}
    return {snapshot_id:store().entries[f.id].snapshot_id,fixture_id:f.id,our_team:team,scorecard:{schema_version:2,provider:'manual_social_awards',status:'in_progress',award_manual:true,award_provisional:true,match_id:f.id,grade:f.grade,format_key:'long_form',dates:f.dates,teams:[{id:team,name:'Example CC'},{id:'visitors',name:f.opposition}],innings}};});}
- return {context,rpc,cards};
+ return {context,rpc,cards,entries:()=>copy(store().entries),seed:(id,entry)=>{store().entries[id]=copy(entry);}};
 }
